@@ -89,14 +89,15 @@ test('apuntar y lanzar: el stick cambia ángulo (arriba sube) y potencia (hacia 
 test('atrapada: hielo +1, refresco +2 (más la sombra); el receptor la juzga; fuera de la cava cae en la arena; el equipo contrario no la cuenta', () => {
   const st = mk({ seed: 4, cpu: false }); hasta(st, 1);
   const base = st.g.vuelo(0, 0.8, 0.5, 1).lx; assert.ok(base > 130 && base < 290, 'tiro de prueba dentro del carril: ' + base);
-  llevar(st, 1, base); const t1 = tiro(st, 0, 800, 500, 0); sost(st, 1, t1.lx, t1.T + 0.2); const v1 = V(st)[0]; assert.ok(v1 >= 1 && v1 <= 2, 'hielo +1 (+1 si cayó a la sombra): ' + v1);
-  hasta(st, st.gt + 0.5); bajo(st, 1, 0, 1000, 500); const t2 = tiro(st, 0, 1000, 500, 1); sost(st, 1, t2.lx, t2.T + 0.2); const v2 = V(st)[0] - v1; assert.ok(v2 >= 2 && v2 <= 3, 'refresco +2 (+1 sombra): ' + v2);
+  llevar(st, 1, base); const t1 = tiro(st, 0, 800, 500, 0); sost(st, 1, t1.lx, t1.T + 0.2); const v1 = V(st)[0]; assert.equal(v1, 2 + (st.evs.find(e => e.ty === 'cogio' && e.d.id === t1.key).d.s || 0), 'hielo +1, centro +1 y sombra opcional');
+  hasta(st, st.gt + 0.5); bajo(st, 1, 0, 1000, 500); const t2 = tiro(st, 0, 1000, 500, 1); sost(st, 1, t2.lx, t2.T + 0.2); const v2 = V(st)[0] - v1; assert.equal(v2, 3 + (st.evs.find(e => e.ty === 'cogio' && e.d.id === t2.key).d.s || 0), 'refresco +2, centro +1 y sombra opcional');
   const v2t = V(st)[0];
-  hasta(st, st.gt + 0.5); llevar(st, 1, 130); const t3 = tiro(st, 0, 800, 500, 0); hasta(st, t3.T + 0.2); assert.deepStrictEqual(V(st), [v2t, 0], 'cava lejos: no cuenta');
+  hasta(st, st.gt + 0.5); llevar(st, 1, 130); const t3 = tiro(st, 0, 800, 500, 0); hasta(st, t3.T + 0.8); assert.deepStrictEqual(V(st), [v2t, 0], 'cava lejos: no cuenta');
   assert.strictEqual(st.g.vista().lanzados.slice(-1)[0][3], 0, 'queda marcado como caído en la arena');
-  const lado = mk({ seed: 4, cpu: false }); hasta(lado, 1); const lb = lado.g.vuelo(0, 0.8, 0.5, 1).lx; llevar(lado, 3, lb); const tt = tiro(lado, 0, 800, 500, 0); hasta(lado, tt.T + 0.3);
+  const lado = mk({ seed: 4, cpu: false }); hasta(lado, 1); llevar(lado, 1, 130); llevar(lado, 3, 305); const tt = tiro(lado, 0, 800, 750, 0); sost(lado, 3, 305, tt.T + 0.3);
   assert.deepStrictEqual(V(lado), [0, 0], 'la cava rival no atrapa lo del otro equipo');
   const borde = mk({ seed: 4, cpu: false }); hasta(borde, 1); const bx = borde.g.vuelo(0, 0.8, 0.5, 1).lx; llevar(borde, 1, bx + 18); const tb = tiro(borde, 0, 800, 500, 0); sost(borde, 1, tb.lx + 18, tb.T + 0.2);
+  assert.ok(!borde.evs.find(e => e.ty === 'cogio' && e.d.id === tb.key).d.pf, 'a 18 px no es perfecto');
   assert.ok(V(borde)[0] >= 1, 'tolerancia: cae a ≤ semiancho del centro');
 });
 
@@ -126,8 +127,20 @@ test('historial: si el tiro llega tarde (ev después de la caída), el receptor 
 
 test('botella (Nv3): -2 si se atrapa, nunca baja de 0; esquivarla no cuesta nada', () => {
   const st = mk({ seed: 4, cpu: false, lv: 3 }); hasta(st, 1); cargar(st, 0, 3); tick(st); assert.deepStrictEqual(V(st), [3, 0]);
-  bajo(st, 1, 0, 800, 500); const t1 = tiro(st, 0, 800, 500, 2); sost(st, 1, t1.lx, t1.T + 0.2); assert.deepStrictEqual(V(st), [1, 0]);
-  hasta(st, st.gt + 0.5); bajo(st, 1, 0, 800, 500); const t2 = tiro(st, 0, 800, 500, 2); sost(st, 1, t2.lx, t2.T + 0.2); assert.deepStrictEqual(V(st), [0, 0], 'no baja de 0');
+  // Apunta a la posición actual. Perseguir un punto fijo con viento puede agotar la partida.
+  for (const esperado of [1, 0]) {
+    const x = st.g.vista().x[1];
+    let f = 0, distancia = Infinity;
+    for (let k = 0; k <= 1000; k += 5) {
+      const d = Math.abs(st.g.vuelo(0, .8, k / 1000, st.gt).lx - x);
+      if (d < distancia) { f = k; distancia = d; }
+    }
+    const t = tiro(st, 0, 800, f, 2);
+    sost(st, 1, t.lx, t.T + .2);
+    assert.ok(st.evs.some(e => e.ty === 'cogio' && e.d.id === t.key && e.d.ty === 2));
+    assert.deepStrictEqual(V(st), [esperado, 0], 'resta dos sin bajar de cero');
+    hasta(st, st.gt + .5);
+  }
   assert.ok(mk({ lv: 3, seed: 5 }).g.vista().seq.length && new Set(Array.from({ length: 30 }, (_, i) => mk({ lv: 3, seed: i + 1 }).g.vista().seq.join(''))).size > 5);
   const sinV = new Set(); for (let s = 1; s <= 20; s++) mk({ lv: 1, seed: s }).g.vista().seq.forEach((x) => sinV.add(x)); assert.ok(!sinV.has(2), 'sin botellas en Nv1');
 });

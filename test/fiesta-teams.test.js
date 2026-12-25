@@ -16,8 +16,8 @@ const NOW = 1e12, J = (x) => JSON.parse(JSON.stringify(x));
 const cat = (g) => R.CATALOGO.filter((x) => x.g === g)[0];
 /* el catálogo es un objeto compartido: se cambia durante fn y se deja como estaba */
 function conCatalogo(parches, fn) {
-  // Aislamiento: estas pruebas verifican el reparto con futbolito/patilla; los demás juegos de equipo en vivo (cava, alcabala, hallacas, bono) se apagan salvo que la prueba los pida.
-  const AISLAR = ['f_cava', 'f_alcabala', 'f_hallacas', 'f_bono', 'f_guaya', 'f_silbon'].filter((g) => !parches.some(([x]) => x === g)).map((g) => [g, { live: undefined }]);
+  // Aislamiento: estas pruebas verifican el reparto con futbolito/patilla; los demás juegos de equipo en vivo se apagan (salen del catálogo, para que un juego nuevo no deje vieja esta lista) salvo que la prueba los pida.
+  const AISLAR = R.CATALOGO.filter((x) => x.live && (x.m.indexOf('2v2') >= 0 || x.m.indexOf('1v3') >= 0) && x.g !== 'f_futbolito' && x.g !== 'f_patilla').map((x) => x.g).filter((g) => !parches.some(([x]) => x === g)).map((g) => [g, { live: undefined }]);
   parches = AISLAR.concat(parches);
   const antes = parches.map(([g, p]) => { const c = cat(g), a = {}; Object.keys(p).forEach((k) => { a[k] = c[k]; c[k] = p[k]; }); return [c, a]; });
   try { return fn(); } finally { antes.forEach(([c, a]) => Object.keys(a).forEach((k) => { if (a[k] === undefined) delete c[k]; else c[k] = a[k]; })); }
@@ -30,7 +30,7 @@ const cartaRoles = Object.assign({}, cartaBase, { roles: { solo: { obj: 'ERES EL
 
 /* f_cuerda · 2v2 · C: cada A suma un punto a quien lo pulsa; la CPU pulsa con probabilidad ~ habilidad. El marcador del equipo es la suma. */
 LIVE.add('f_cuerda', {
-  name: 'CUERDA FALSA', modos: ['2v2'], clase: 'binary', modelo: 'C', dur: 12, botones: 1, migra: true, limites: lim(), carta: cartaBase, packN: 6, packDiscretos: [0],
+  name: 'CUERDA FALSA', modos: ['2v2'], clase: 'binary', modelo: 'C', dur: 12, botones: 1, migra: true, limites: lim(cat('f_cuerda').lim), carta: cartaBase, packN: 6, packDiscretos: [0],
   mk(c) {
     const sc = [0, 0, 0, 0], rs = [0, 1, 2, 3].map((p) => c.rngFor('cpu' + p)); let k = 0;
     const g = {

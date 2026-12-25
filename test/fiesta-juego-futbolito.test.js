@@ -145,10 +145,15 @@ test('eventos: vendedor y raspados son paredes (empujan al jugador y rebotan la 
 
 test('controles: buffer de A (pulsar justo antes de llegar a la pelota patea al llegar), buffer de B (salto pulsado en el aire/aturdido sale al aterrizar), cabezazo con margen', () => {
   const st = mk({ seed: 1 }); const v = st.g.vista();
-  pelota(st, v.x[0] + 40, v.y[0], 0, 0); st.in[0].tap++; tick(st);                                   // fuera de alcance: no patea, guarda la pulsación
+  // El alcance actual suma 16 de jugador, 9 de pelota y 17 de patada.
+  const alcance = 42, borde = mk({ seed: 1 });
+  pelota(borde, v.x[0] + alcance, v.y[0], 0, 0);
+  borde.in[0].tap++; tick(borde);
+  assert.ok(borde.g.vista().ball.vx > 3, 'en el borde todavía patea');
+  pelota(st, v.x[0] + alcance + 1, v.y[0], 0, 0); st.in[0].tap++; tick(st);                                   // fuera de alcance: no patea, guarda la pulsación
   assert.strictEqual(st.g.vista().ball.vx, 0); assert.ok(st.g.vista().ba[0] > 0, 'pulsación guardada');
   pelota(st, v.x[0] + 24, v.y[0], 0, 0); tick(st); assert.ok(st.g.vista().ball.vx > 3, 'el toque guardado sale cuando la pelota llega a alcance');
-  const tarde = mk({ seed: 1 }); pelota(tarde, v.x[0] + 40, v.y[0], 0, 0); tarde.in[0].tap++; for (let i = 0; i < 8; i++) tick(tarde); pelota(tarde, v.x[0] + 24, v.y[0], 0, 0); tick(tarde); assert.strictEqual(tarde.g.vista().ball.vx, 0, 'el buffer caduca (≈0,17 s)');
+  const tarde = mk({ seed: 1 }); pelota(tarde, v.x[0] + alcance + 1, v.y[0], 0, 0); tarde.in[0].tap++; for (let i = 0; i < 8; i++) tick(tarde); pelota(tarde, v.x[0] + 24, v.y[0], 0, 0); tick(tarde); assert.strictEqual(tarde.g.vista().ball.vx, 0, 'el buffer caduca (≈0,17 s)');
   const sal = mk({ seed: 1 }); sal.in[1].tap++; sal.in[0].tapB = 1; tick(sal); assert.ok(sal.g.vista().jt[0] > 0, 'salta'); void sal;
 });
 
@@ -177,9 +182,9 @@ test('CPU: 4 CPU producen entre 2 y 8 goles por partido en los 3 niveles, nadie 
   assert.ok(fuerte / N3 >= 0.55, 'la habilidad pesa: .9+.9 vence a .3+.3 en ' + fuerte + '/' + N3);
 });
 
-test('balance (200 semillas × Nv1-3, 4 CPU skill .6): |P(gana eq0) − P(gana eq1)| ≤ 10 pp y empates ≤ 30 %; el ganador sale de compara', () => {
+test('balance (800 semillas × Nv1-3, 4 CPU skill .6): |P(gana eq0) − P(gana eq1)| ≤ 10 pp y empates ≤ 30 %; el ganador sale de compara', () => {
   for (const lv of [1, 2, 3]) {
-    const r = B.medir(DEF, { N: 200, lv, skill: 0.6 });
+    const r = B.medir(DEF, { N: 800, lv, skill: 0.6 });   // 200 era ruido: ±7 pp
     assert.ok(Math.abs(r.w0 - r.w1) / r.N <= 0.10, `lv${lv}: eq0 ${r.w0} vs eq1 ${r.w1}`); assert.ok(r.emp / r.N <= 0.30, `lv${lv}: empates ${r.emp}`);
   }
 });
@@ -238,4 +243,16 @@ test('lados por INDICE de equipo (no por asiento): el equipo 0 siempre defiende 
     const st = mk({ seed: 1 }); st.c.equipos = eq; st.g = DEF.mk(st.c);
     assert.deepStrictEqual(st.g.vista().side, lados, JSON.stringify(eq));        // lado 0 = izquierda = equipo 0
   }
+});
+
+test('bandas corrigen la posición sin invertir la salida y devuelven un tiro entrante', () => {
+  const st = mk({ seed: 1 });
+  pelota(st, 320, 4, 0, 2);
+  tick(st);
+  assert.ok(st.g.vista().ball.vy > 0);
+  pelota(st, 320, 10, 0, -4);
+  tick(st);
+  const b = st.g.vista().ball;
+  assert.ok(b.vy > 0 && b.vy < 4);
+  assert.equal(b.y, 9);
 });

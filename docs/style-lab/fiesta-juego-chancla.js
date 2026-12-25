@@ -18,7 +18,7 @@
 (function () {
 if (typeof window === 'undefined' || !window.FIESTA || !FIESTA.LIVE || FIESTA.LIVE.get('f_chancla')) return;
 
-var AW = 560, AH = 270, R = 40, WARN = 0.7, SPD = 190, MESA = 0.6, MCD = 2.0, INV = 0.9, BODY = 6, TELE_CRAWL = 2.4, TELE_T = 3.0, TELE_V = 150, RT0 = 0.55, RT1 = 0.3, E0 = 110, E1 = 80;
+var AW = 560, AH = 270, R = 40, WARN = 0.7, SPD = 190, MESA = 0.6, MCD = 2.0, INV = 0.9, BODY = 6, CUERPO = 22, TELE_CRAWL = 2.4, TELE_T = 3.0, TELE_V = 150, RT0 = 0.55, RT1 = 0.3, E0 = 110, E1 = 80;
 var GIG = 1.55, DOGV = 330, DOGW = 0.9, DOGR = 30, STUN = 0.6, MANG_W = 1.0, MANG_D = 1.4, MANG_A = 58, CHARCO = 5, PUSH = 150, APAG_W = 0.8, APAG_D = 2.6, OLLA_R = 30, OLLA_V = 5.5;
 var INK = '#14101c';
 var PAL = {
@@ -195,11 +195,16 @@ FIESTA.LIVE.add('f_chancla', {
       q.mesa = mesa ? 1 : 0;
       if (!mesa) {
         var tx = stun ? 0 : e.x * SPD, ty = stun ? 0 : e.y * SPD;
-        if (enCharco(q.x, now)) { var kf = Math.min(1, 2.6 * dt); q.vx += (tx - q.vx) * kf; q.vy += (ty - q.vy) * kf; }   // charco: resbala
-        else { q.vx = tx; q.vy = ty; }
+        if (enCharco(q.x, now)) { // Contravolante: frenar en sentido contrario da más agarre en el charco.
+          var kf = 1 - Math.exp(-(tx * q.vx + ty * q.vy < 0 ? 5 : 2.7) * dt); q.vx += (tx - q.vx) * kf; q.vy += (ty - q.vy) * kf; }   // charco: resbala
+        else {                                                       // piso seco: arranca y frena con peso, sin patinar
+          var ks = 1 - Math.exp(-((!tx && !ty) || tx * q.vx + ty * q.vy < 0 ? 24 : 17) * dt); q.vx += (tx - q.vx) * ks; q.vy += (ty - q.vy) * ks;
+        }
+        aparta(p, dt);
         q.x = cl(q.x + q.vx * dt, 20, AW - 20); q.y = cl(q.y + (q.vy + (chorro(q.x, now) ? PUSH : 0)) * dt, 20, AH - 8);   // el chorro te arrastra hacia adelante
       } else { q.vx = 0; q.vy = 0; }
-      if (taps > 0 && !stun && now >= q.tm + MCD) { q.tm = now; q.mesa = 1; mesa = true; if (p === c.yo && !v3) SND(300, 0.12, 'triangle', 0.05); }
+      if (taps > 0 && !stun) q.cubrirHasta = now + .10;
+      if (now <= q.cubrirHasta && !stun && now >= q.tm + MCD) { q.cubrirHasta = -1; q.tm = now; q.mesa = 1; mesa = true; if (p === c.yo && !v3) SND(300, 0.12, 'triangle', 0.05); }
       if (!mesa && !stun) for (a = 0; a < EVS.length; a++) {             // el perro: si te pasa por encima te tumba (bajo la mesa no)
         ev = EVS[a]; if (ev.k !== 'perro' || now < ev.t0 || now >= ev.t1) continue;
         if (Math.abs(q.x - dogX(ev, now)) < DOGR && Math.abs(q.y - ev.y) < 26) {
@@ -214,6 +219,17 @@ FIESTA.LIVE.add('f_chancla', {
         if (odx * odx + ody * ody < (OLLA_R + BODY) * (OLLA_R + BODY)) { ol.tom = p; q.olla = 1; c.ev('olla', { i: a }, p); break; }
       }
       juzga(p, now);
+    }
+    /* los cuerpos no se atraviesan: cada dueño aparta el suyo */
+    function aparta(p, dt) {
+      var q = P[p], a;
+      for (a = 0; a < n; a++) {
+        if (a === p || P[a].st) continue;
+        var dx = q.x - P[a].x, dy = (q.y - P[a].y) * 1.2, d = Math.sqrt(dx * dx + dy * dy), pu;
+        if (d >= CUERPO) continue;
+        if (d < 0.01) { dx = p < a ? -1 : 1; dy = 0; d = 1; }
+        pu = Math.min(CUERPO - d, 110 * dt); q.x += dx / d * pu; q.y += dy / d * pu / 1.2;
+      }
     }
     function tiro(p, x, y, now) {                                       // la tía lanza: cae 1 s después, anunciado por ev fiable
       var q = P[p]; q.shotAt = now + (lv >= 3 ? 2.6 : 3.4) * (fase(now) === 3 ? 0.6 : 1);   // en los últimos segundos las tías lanzan más seguido
@@ -339,7 +355,7 @@ FIESTA.LIVE.add('f_chancla', {
     var ROPA = ['#ff5c8a', '#ffd23f', '#3fa9ff', '#fffdf2', '#7fd6c9', '#ff8a3d'];
     function montar3D() {
       var T = THREE, pl = PAL3[lv], k;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 70, 160], fov: 32 });
+      var esc = V3.escena({ juego: 'chancla', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 70, 160], fov: 32 });
       if (!esc) return null;
       esc.luces.hemi.color.set(pl.hemi[0]); esc.luces.hemi.groundColor.set(pl.hemi[1]); esc.luces.hemi.intensity = pl.hemi[2];
       esc.luces.sol.color.set(pl.sol[0]); esc.luces.sol.intensity = pl.sol[1];
@@ -353,12 +369,29 @@ FIESTA.LIVE.add('f_chancla', {
       var grama = M(new T.PlaneGeometry(140, 90), pl.grama, { borde: false, recibe: true, sombra: false }); grama.rotation.x = -Math.PI / 2; S3.add(grama);
       var bal = V3.texturaCanvas(256, 256, function (x, w, h) {
         x.fillStyle = pl.junta; x.fillRect(0, 0, w, h);
-        for (var j = 0; j < 4; j++) for (var i = 0; i < 4; i++) { var sh = ((i * 5 + j * 11) % 4) / 4; x.fillStyle = V3.oscurecer(pl.piso, .92 + sh * .12); x.fillRect(i * 64 + 3, j * 64 + 3, 58, 58); }
+        for (var j = 0; j < 4; j++) for (var i = 0; i < 4; i++) { var sh = ((i * 5 + j * 11) % 4) / 4; x.fillStyle = V3.oscurecer(pl.piso, .92 + sh * .12); x.fillRect(i * 64 + 1, j * 64 + 1, 62, 62);
+          if ((i + j) % 4 === 1) {
+            x.save(); x.translate(i * 64 + 32, j * 64 + 32); x.rotate(Math.PI / 4);
+            x.fillStyle = V3.oscurecer(pl.piso, .82); x.fillRect(-10,-10,20,20);
+            x.fillStyle = V3.oscurecer(pl.piso, 1.16); x.fillRect(-6,-6,12,12); x.restore();
+          }
+        }
       }, [9, 5]);
       var pw = AW * ESX + 2.4, pd = AH * ESZ + 2.2;
       var patio = new T.Mesh(new T.PlaneGeometry(pw, pd), new T.MeshToonMaterial({ map: bal, gradientMap: V3.toon('#fff').gradientMap }));
       patio.rotation.x = -Math.PI / 2; patio.position.y = .02; patio.receiveShadow = true; S3.add(patio);
-      var brocal = M(new T.BoxGeometry(pw + .5, .14, pd + .5), V3.oscurecer(pl.junta, .8), { borde: false, recibe: true }); brocal.position.y = -.05; S3.add(brocal);
+      V3.detalle(S3, 'Cenefas de barro del patio', function (d) {
+        for(var s=-1;s<=1;s+=2) {
+          var x=s*(pw/2-.49);
+          d.caja(0x245d65,x,.024,0,.88,.005,pd);
+          for(var i=-10;i<=10;i++) {
+            var z=i*pd/21;
+            d.caja(0xffebad,x,.03,z,.51,.008,.51,0,.785);
+            d.caja(i%2?0xc95930:0x478e7d,x,.036,z,.28,.006,.28,0,.785);
+          }
+        }
+      });
+      var brocal = M(new T.BoxGeometry(pw + .5, .14, pd + .5), V3.oscurecer(pl.junta, .8), { borde: false, recibe: true }); brocal.position.y = -.063; S3.add(brocal);
       /* la casa: pared con zócalo, ventanas con reja, puerta, alero de tejas y el porche donde manda mamá */
       var pared = M(new T.BoxGeometry(46, 7.5, 1), pl.pared, { recibe: true, g: .015 }); pared.position.set(0, 3.75, -14.8); S3.add(pared);
       var zoc = M(new T.BoxGeometry(46.05, 1.1, 1.05), pl.zoc, { borde: false, recibe: true }); zoc.position.set(0, 1.05, -14.8); S3.add(zoc);
@@ -573,7 +606,7 @@ FIESTA.LIVE.add('f_chancla', {
       var pjs = [];
       for (k = 0; k < n; k++) {
         var s2 = asiento(k), col = s2.color && s2.color !== '#fff' ? s2.color : ROPA[k % ROPA.length];
-        var pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35 }); pj.g.rotation.order = 'YXZ'; pj.g.position.set(WX(P[k].x), 0, WZ(P[k].y)); S3.add(pj.g);
+        var pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35, asiento: k }); pj.g.rotation.order = 'YXZ'; pj.g.position.set(WX(P[k].x), 0, WZ(P[k].y)); S3.add(pj.g);
         var estr = new T.Group(); estr.visible = false; S3.add(estr);
         for (var se = 0; se < 3; se++) { var sm = new T.Mesh(new T.OctahedronGeometry(.2, 0), new T.MeshBasicMaterial({ color: 0xffd23f })); estr.add(sm); }
         var aro = new T.Mesh(new T.RingGeometry(.75, .95, 20), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: .85 })); aro.rotation.x = -Math.PI / 2; aro.position.y = .05; S3.add(aro);
@@ -590,7 +623,7 @@ FIESTA.LIVE.add('f_chancla', {
       }
       var flecha = M(new T.ConeGeometry(.35, .7, 4), '#ffd23f', { g: .1 }); flecha.rotation.x = Math.PI; S3.add(flecha);
       var part = V3.particulas(esc, 900);
-      esc.encuadrar(AW * ESX + 1, 24.5, new T.Vector3(0, 2.4, -3.0), .6);
+      esc.grupo(.64); esc.encuadrar(AW * ESX + 1, 24.5, new T.Vector3(0, 2.1, -1.6), .6);
       return { esc: esc, mama: mama, mamaX: 0, mamaPX: 0, vol0: -1, pjs: pjs, flecha: flecha, part: part, chs: {}, pool: [], tl: [], sillas: sillas, hojas: hojas, copas: copas,
         chin: chin, ropa: ropa, bombilla: bombilla, nev: bis, hojaT: 0, fin: 0, sonoT: -9, foco: foco, luces: [luz1, luz2], focoI: pl.noche ? 2 : .3,
         abuela: abuela, tia: tia, lanzoT: [-9, -9, -9], perro: perro, patas: patas, cola: cola, boca: boca, filaP: filaP, vecino: vecino, charcos: charcos, ollas: ollas,
@@ -601,6 +634,15 @@ FIESTA.LIVE.add('f_chancla', {
     function chancla3D(col) {
       var T = THREE, M = V3.malla, g3 = new T.Group();
       var su = M(new T.CylinderGeometry(.5, .5, .12, 12), col, { g: .06 }); su.scale.set(.55, 1, 1.15); g3.add(su);
+      V3.detalle(g3, 'Chancleta floreada', function (d) {
+        for(var i=-3;i<=3;i++) d.caja(0x252446,0,-.069,i*.131,.46-.031*Math.abs(i),.032,.04,0,.13);
+        for(i=0;i<6;i++) {
+          var a=i*Math.PI/3;
+          d.oval(0xff5381,.088*Math.cos(a),.2,.27+.088*Math.sin(a),.115,.079,.12);
+        }
+        d.oval(0xffdb29,0,.236,.27,.125,.09,.125);
+        d.oval(0xffe0b0,0,.061,-.325,.28,.014,.29);
+      });
       var t1 = M(new T.BoxGeometry(.07, .16, .55), '#fffdf2', { g: .05 }); t1.position.set(-.13, .12, .05); t1.rotation.y = .45; g3.add(t1);
       var t2 = M(new T.BoxGeometry(.07, .16, .55), '#fffdf2', { g: .05 }); t2.position.set(.13, .12, .05); t2.rotation.y = -.45; g3.add(t2);
       g3.scale.setScalar(1.25);
@@ -943,7 +985,7 @@ FIESTA.LIVE.add('f_chancla', {
       for (p = 0; p < n; p++) {
         if (P[p].st) continue;
         var s3 = v3.pjs[p], pt = v3.esc.proyectar(s3.x, 0, s3.z + 1.1), pv = v3.esc.proyectar(s3.x, 4.1, s3.z);
-        txt(p === c.yo ? 'TÚ' : String(asiento(p).name || '').slice(0, 7), pt.x, pt.y, 12, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+        v3.esc.etiqueta(pt, String(asiento(p).corto || asiento(p).name || '').slice(0, 8), p === c.yo);
         for (h = 0; h < 2; h++) chancla(pv.x - 9 + h * 18, pv.y, 0, 0.4, h < P[p].vd ? '#3fa9ff' : '#9a98a8');     // las vidas: 2 chanclas
       }
       for (p = 0; p < n; p++) if (P[p].st && lv >= 2 && !(vivos() <= 1)) { var pm = v3.esc.proyectar(WX(P[p].x), 0, WZ(P[p].y) + 1.6); txt('TÍA', pm.x, pm.y, 10, '#fffdf2', 0, true); }
@@ -1035,6 +1077,12 @@ FIESTA.LIVE.add('f_chancla', {
       alCpu: function (p) { P[p].own = false; var r = c.remoto(p); if (r && !P[p].st) { P[p].x = r.x; P[p].y = r.y; } },
       alHum: function (p, o) { P[p].own = false; if (o) { if (o.st && !P[p].st) elim(p, o.sc); else if (!o.st) { P[p].x = o.x; P[p].y = o.y; if (o.vd < P[p].vd) P[p].vd = o.vd; } } },
       alRemoto: function (p, o) { if (o && o.st && !P[p].st) elim(p, o.sc); },
+      estadoA: function (p) {
+        var t = c.ahora();
+        var q = P[p];
+        if (q.st) return { texto: lv >= 2 ? 'LANZAR' : 'FUERA' };
+        return { texto: q.mesa ? 'A SALVO' : 'CUBRIRSE', seg: q.tm + MCD - t, total: MCD };
+      },
       scores: function () {
         var out = [], p;
         for (p = 0; p < n; p++) out.push(P[p].st ? P[p].sc : dur * 30 + 1);
@@ -1112,7 +1160,7 @@ FIESTA.LIVE.add('f_chancla', {
           p = ord[a]; var q = P[p], mine = c.mio(p), mesa = mine ? (now >= q.tm && now <= q.tm + MESA) : !!q.mesa;
           persona(p, ox + q.x, oy + q.y, q.vd, mesa, now);
           if (q.olla) ell(ox + q.x, oy + q.y - 120, 16, 8, '#a8b0bc', 3);
-          txt(p === c.yo ? 'TÚ' : String(asiento(p).name || '').slice(0, 7), ox + q.x, oy + q.y + 15, 11, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+          txt(p === c.yo ? 'TÚ' : String(asiento(p).corto || asiento(p).name || '').slice(0, 8), ox + q.x, oy + q.y + 15, 11, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
         }
         /* tías chismosas: fuera de juego, con su mira */
         var tn = 0;

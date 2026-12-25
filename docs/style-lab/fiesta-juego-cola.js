@@ -83,7 +83,7 @@ FIESTA.LIVE.add('f_cola', {
        Cajas sorpresa: iguales en todos los carriles; al pasarlas salen BIDÓN (+5 pasos) o un sabotaje que cae sobre el rival más cercano por delante
        (CLAVOS, ACEITE, COLAO) o sobre el primero (DENUNCIA: el fiscal lo devuelve). El golpe lo APLICA el dueño del golpeado: el lanzador difunde
        `sb` = secuencia·64 + tipo·8 + objetivo en su cuerpo, y `fz` ahora lleva el motivo (1 coleado · 2 clavos · 3 colao · 4 peatón · 5 denuncia · 6 aceite). */
-    var PW = 0.8, NPEDS = lv === 1 ? 2 : lv === 2 ? 2 : 3, NBOX = lv === 1 ? 3 : lv === 2 ? 3 : 4;
+    var PW = 0.8, NPEDS = lv + 2, NBOX = lv + 4;
     var FKT = [0, 2, 6, 3, 5], DURFZ = { 2: 1.1, 3: 0.9, 4: 0.9, 5: 0.7 }, PASOS = { 2: 1, 3: 2, 4: 0, 5: 4 };
     var peds = [], cajas = [], vis = [], visId = 0;
     for (i = 0; i < NPEDS; i++) {
@@ -158,7 +158,7 @@ FIESTA.LIVE.add('f_cola', {
       if (mio(t)) golpear(t, FKT[kd], c.ahora());
     }
     function suave(q, dt) {
-      q.dx += (q.x - q.dx) * Math.min(1, dt * (q.x < q.dx ? 7 : 22));
+      q.dx += (q.x - q.dx) * (1 - Math.exp(-dt * (q.x < q.dx ? 8 : 30)));
       if (Math.abs(q.x - q.dx) < 0.05) q.dx = q.x;
     }
 
@@ -187,7 +187,15 @@ FIESTA.LIVE.add('f_cola', {
           q.x = Math.max(0, q.x - ATRAS * STEP); q.fzU = gt + FREEZE; q.fz = 1; q.fk = 1; q.cn++; q.colAt = gt;
           if (p === c.yo && !v3) SND(180, 0.25, 'square', 0.07);
         } else {
-          avanzar(p, Math.min(taps, 3) * STEP * (gt < q.slipU ? 0.45 : 1), gt); q.bounce = 1;
+          // Un paso extra por arrancar justo al terminar una inspección real.
+          var extra = 0;
+          for (k = 0; k < evs.length; k++) {
+            var fin = evs[k].r1;
+            if (!evs[k].fake && gt >= fin && gt - fin < .16 && q.ultimoVerde !== k) {
+              extra = 1; q.ultimoVerde = k; q.arranque = gt + .45; break;
+            }
+          }
+          avanzar(p, (Math.min(taps, 3) + extra) * STEP * (gt < q.slipU ? 0.45 : 1), gt); q.bounce = 1;
         }
       }
       suave(q, dt);
@@ -300,7 +308,7 @@ FIESTA.LIVE.add('f_cola', {
     var RANCHOS = ['#ff9ec7', '#7fd6c9', '#ffb36b', '#a9a0ff', '#8fd8ff', '#ff7a6a', '#fff1c2'];
     function montar3D() {
       var T = THREE, pl = PAL3[lv], k, j;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 60, 150], fov: 32 });
+      var esc = V3.escena({ juego: 'cola', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 60, 150], fov: 32 });
       if (!esc) return null;
       esc.luces.hemi.color.set(pl.hemi[0]); esc.luces.hemi.groundColor.set(pl.hemi[1]); esc.luces.hemi.intensity = pl.hemi[2];
       esc.luces.sol.color.set(pl.sol[0]); esc.luces.sol.intensity = pl.sol[1];
@@ -321,6 +329,13 @@ FIESTA.LIVE.add('f_cola', {
       }, [10, 4]);
       var asf = new T.Mesh(new T.PlaneGeometry(44, zmax - zmin), new T.MeshToonMaterial({ map: asfT, gradientMap: GM }));
       asf.rotation.x = -Math.PI / 2; asf.position.set(-2, .012, (zmin + zmax) / 2); asf.receiveShadow = true; S3.add(asf);
+      V3.detalle(S3, 'Carriles de la estación', function (d) {
+        for(var i=0;i<n;i++) {
+          var z=LZp(i);
+          for(var j=-3;j<=3;j++) d.caja(0xfbe9ba,j*2.6,.02,z+LZ*.47,1.4,.011,.078);
+          for(var s=-1;s<=1;s+=2) d.caja(0xf6c750,6.98,.024,z+s*.24,.89,.012,.19,0,s*.61);
+        }
+      });
       /* rayas entre carriles, línea de salida y la cuadriculada de llegada frente al surtidor */
       for (k = 1; k < n; k++) for (j = 0; j < 12; j++) { var ra = new T.Mesh(new T.PlaneGeometry(1.2, .12), tn('#f5f0dc')); ra.rotation.x = -Math.PI / 2; ra.position.set(-22 + j * 3.4, .02, LZp(k) - LZ / 2); ra.receiveShadow = true; S3.add(ra); }
       var cuadT = V3.texturaCanvas(32, 64, function (x, w, h) { for (var a = 0; a < 2; a++) for (var b = 0; b < 4; b++) { x.fillStyle = (a + b) % 2 ? '#14101c' : '#fffdf2'; x.fillRect(a * 16, b * 16, 16, 16); } }, [1, n * 3]);
@@ -348,6 +363,16 @@ FIESTA.LIVE.add('f_cola', {
         var L = largo || 2.6, g3 = new T.Group(), cuerpo = new T.Group(); g3.add(cuerpo);
         var ch = M(new T.BoxGeometry(L, .7, 1.5), col, { g: .03 }); ch.position.y = .68; cuerpo.add(ch);
         var cab = M(new T.BoxGeometry(L * .54, .6, 1.3), '#fffdf2', { g: .03 }); cab.position.set(-L * .08, 1.32, 0); cuerpo.add(cab);
+        V3.detalle(cuerpo, 'Taxi de la cola' + L, function (d) {
+          d.caja(0x182439,-.08*L,1.66,0,.61,.09,.79);
+          d.caja(0xffb520,-.08*L,1.79,0,.53,.2,.68);
+          for(var s=-1;s<=1;s+=2) {
+            d.caja(0x182439,-.08*L,1.801,s*.345,.38,.095,.02);
+            d.caja(0x273552,-.11*L,1.3,s*.68,.09,.45,.05);
+            for(var i=-4;i<=4;i++) d.caja(i%2?0x233349:0xfff7df,i*L*.095,.91,s*.755,L*.095,.125,.028);
+            d.caja(0xfaf0c5,L*.5,.69,s*.45,.09,.25,.34);
+          }
+        });
         var vid = new T.Mesh(new T.BoxGeometry(L * .54 + .04, .34, 1.34), tn(pl.noche ? '#2a3a5a' : '#7fb8e0')); vid.position.copy(cab.position); cuerpo.add(vid);
         var faros = [];
         [-.45, .45].forEach(function (z) { var f = new T.Mesh(new T.BoxGeometry(.06, .18, .3), luz('#fff6c0', '#ffe27a', pl.noche ? 1.6 : .2)); f.position.set(L / 2 + .01, .78, z); cuerpo.add(f); faros.push(f);
@@ -364,7 +389,7 @@ FIESTA.LIVE.add('f_cola', {
       for (k = 0; k < n; k++) {
         var s2 = c.seats[k] || {}, col = s2.color && s2.color !== '#fff' && s2.color !== '#ffffff' ? s2.color : TEAM[k % 4];
         var ca = carro(col); S3.add(ca.g);
-        var pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35 }); S3.add(pj.g);
+        var pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35, asiento: k }); S3.add(pj.g);
         var x3 = CX(P[k].dx);
         ca.g.position.set(x3, 0, LZp(k)); pj.g.position.set(x3 - 1.95, 0, LZp(k));
         surt.push(surtidor(X1 + 2.75, LZp(k)));
@@ -728,7 +753,7 @@ FIESTA.LIVE.add('f_cola', {
       /* por carro: nombre y tanque; avisos de cada golpe, de tanque lleno y de lo que recoge o lanza */
       for (p = 0; p < n; p++) {
         var s3 = v3.pjs[p], z = LZp(p), pt = v3.esc.proyectar(s3.x - .6, 3.6, z), q = P[p];
-        txt(p === c.yo ? 'TÚ' : String((c.seats[p] || {}).name || '').slice(0, 7), pt.x, pt.y, 12, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+        v3.esc.etiqueta(pt, String((c.seats[p] || {}).corto || (c.seats[p] || {}).name || '').slice(0, 8), p === c.yo);
         txt(Math.round(q.dx) + '%', pt.x, pt.y + 14, 11, q.tl > 0 ? '#5cff7a' : '#fffdf2', 0, true);
         if (t - s3.colT < 1.1 && s3.bTxt) { var pc = v3.esc.proyectar(s3.x + .5, 2.6, z), bx2 = Math.min(G.x1 - 54, Math.max(G.x0 + 54, pc.x)), yy = pc.y - 6 - (t - s3.colT) * 14;
           rr(bx2 - 50, yy - 10, 100, 20, 6, '#ff4d5e', 3); txt(s3.bTxt, bx2, yy, 12, '#fff', 0, true); }
@@ -778,6 +803,13 @@ FIESTA.LIVE.add('f_cola', {
         if (bloq || gt < I.nextT) return;
         api.press('a');
         I.nextT = gt + (1 / (3 + 5 * sk)) * (0.7 + 0.6 * r.next());
+      },
+      estadoA: function (p) {
+        var t = c.ahora();
+        var q = P[p];
+        if (q.tl > 0) return { texto: '¡META!' };
+        if (q.fz) return { texto: 'ESPERA', seg: q.fzU - t, total: FREEZE };
+        return { texto: rojo(t) ? '¡QUIETO!' : t < q.arranque ? '¡RÁPIDO!' : 'AVANZAR' };
       },
       scores: function () {
         var out = [], p, w = primero();

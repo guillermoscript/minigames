@@ -17,7 +17,7 @@
 (function () {
 if (typeof window === 'undefined' || !window.FIESTA || !FIESTA.LIVE || FIESTA.LIVE.get('f_bombita')) return;
 
-var AW = 560, AH = 270, SPD = 165, SPDB = 182, TOCA = 34, IMM = 0.6, TIEMBLA = 1.0, GAP = 1.2, BODY = 6;
+var AW = 560, AH = 270, SPD = 165, SPDB = 182, TOCA = 34, CUERPO = 22, IMM = 0.6, TIEMBLA = 1.0, GAP = 1.2, BODY = 6;
 var F1K = 0.34, F2K = 0.72, FASEV = [1, 1.07, 1.16], AVISO = 0.9;                  // escalada: fronteras de fase (fracción de dur) y velocidad por fase
 var DASH = 0.22, DASHK = 2.4, DASHCD = [1.5, 1.3, 1.1];                         // embiste
 var COMPW = 46, COMPH = 30, MANG = 36, TAMB = 58;                                   // tamaño de la comparsa (medio ancho/alto), media columna de manguera, radio de tambores
@@ -108,7 +108,7 @@ FIESTA.LIVE.add('f_bombita', {
     /* ───── estado ───── */
     var P = [], cpuR = [], plan = [];
     for (i = 0; i < n; i++) {
-      P.push({ x: AW * (0.2 + 0.6 * (i + 0.5) / n), y: AH * (i % 2 ? 0.7 : 0.4), st: 0, sc: 0, own: false, mood: 0, outAt: -9, passAt: -9, dx: 1, dy: 0, dashT: -9, dashCd: -9, dashX: 1, dashY: 0, empuje: -9 });
+      P.push({ x: AW * (0.2 + 0.6 * (i + 0.5) / n), y: AH * (i % 2 ? 0.7 : 0.4), st: 0, sc: 0, own: false, mood: 0, outAt: -9, passAt: -9, dx: 1, dy: 0, dashT: -9, dashCd: -9, esperaDash: -9, dashX: 1, dashY: 0, empuje: -9 });
       cpuR.push(c.rngFor('cpu' + i)); plan.push({ dir: 0, re: -9 });
     }
     var absT = 0, banT = 2.2, shake = 0, splashes = [], pops = [];
@@ -123,6 +123,23 @@ FIESTA.LIVE.add('f_bombita', {
     function bombaDe(p) { var best = null, a; for (a = 0; a < bombs.length; a++) { var b = bombs[a]; if (b.holder === p && !b.done && b.ini && (!best || b.T < best.T)) best = b; } return best; }
 
     /* ───── movimiento y pase ───── */
+    /* inercia: el cuerpo tarda un instante en tomar velocidad y otro (más corto) en frenar o devolverse */
+    function arranca(q, tx, ty, dt) {
+      var vx = q.wx || 0, vy = q.wy || 0, k = 1 - Math.exp(-((!tx && !ty) || tx * vx + ty * vy < 0 ? 24 : 17) * dt);
+      q.wx = vx + (tx - vx) * k; q.wy = vy + (ty - vy) * k;
+      if (!tx && !ty && q.wx * q.wx + q.wy * q.wy < 9) { q.wx = 0; q.wy = 0; }
+    }
+    /* los cuerpos no se atraviesan: cada dueño aparta el suyo */
+    function aparta(p, dt) {
+      var q = P[p], a;
+      for (a = 0; a < n; a++) {
+        if (a === p || P[a].st) continue;
+        var dx = q.x - P[a].x, dy = (q.y - P[a].y) * 1.2, d = Math.sqrt(dx * dx + dy * dy), pu;
+        if (d >= CUERPO) continue;
+        if (d < 0.01) { dx = p < a ? -1 : 1; dy = 0; d = 1; }
+        pu = Math.min(CUERPO - d, 110 * dt); q.x += dx / d * pu; q.y += dy / d * pu / 1.2;
+      }
+    }
     function updPos(p, dt, now) {
       var q = P[p];
       if (!c.mio(p)) {
@@ -136,13 +153,19 @@ FIESTA.LIVE.add('f_bombita', {
       if (q.st || now < 0) return;
       var e = c.eje(p), sp = (lleva(p) ? SPDB : SPD) * FASEV[faseJ(now)] * zona(q.x, q.y, now), a;
       if (e.x || e.y) { q.dx = e.x; q.dy = e.y; }
-      if (tp > 0 && now >= q.dashCd) {                                           // ¡EMBISTE!: arranque corto hacia donde apuntas (o hacia donde mirabas)
+      if (tp > 0) q.esperaDash = now + .12;
+      if (now <= q.esperaDash && now >= q.dashCd) {
+        q.esperaDash = -9;                                           // ¡EMBISTE!: arranque corto hacia donde apuntas (o hacia donde mirabas)
         var l = Math.sqrt(q.dx * q.dx + q.dy * q.dy) || 1;
-        q.dashX = q.dx / l; q.dashY = q.dy / l; q.dashT = now + DASH; q.dashCd = now + DASHCD[faseJ(now)];
+        q.dashX = q.dx / l; q.dashY = q.dy / l; q.dashT = now + DASH; q.dashDur = DASHCD[faseJ(now)]; q.dashCd = now + q.dashDur;
         if (p === c.yo) SND(300, 0.08, 'triangle', 0.05, 200);
       }
-      if (now < q.dashT) { q.x += q.dashX * sp * DASHK * dt; q.y += q.dashY * sp * DASHK * dt; }
-      else { q.x += e.x * sp * dt; q.y += e.y * sp * dt; }
+      if (now < q.dashT) { q.wx = q.dashX * sp * 1.25; q.wy = q.dashY * sp * 1.25; q.x += q.dashX * sp * DASHK * dt; q.y += q.dashY * sp * DASHK * dt; }
+      else {
+        var norma = Math.max(1, Math.sqrt(e.x * e.x + e.y * e.y));
+        arranca(q, e.x / norma * sp, e.y / norma * sp, dt); q.x += q.wx * dt; q.y += q.wy * dt;
+      }
+      aparta(p, dt);
       /* la comparsa: si te agarra en su carril te arrastra y te saca de lado */
       for (a = 0; a < EVS.length; a++) {
         var ev = EVS[a];
@@ -218,7 +241,7 @@ FIESTA.LIVE.add('f_bombita', {
         if (tgt < 0) { api.eje(0, 0); return; }
         var tx = P[tgt].x + err, ty = P[tgt].y + err2;
         for (d = 0; d < DIRS.length; d++) { var v = DIRS[d], px = cl(q.x + v[0] * SPDB * 0.25, 20, AW - 20), py = cl(q.y + v[1] * SPDB * 0.25, 22, AH - 8), sc = -Math.sqrt((px - tx) * (px - tx) + (py - ty) * (py - ty)) + R2.next() * 2 + riesgo(px, py, now, sk) * 0.6; if (sc > bs) { bs = sc; bd = d; } }
-        if (Math.sqrt(td) < 85 && now >= q.dashCd && bd && R2.next() < 0.15 + 0.45 * sk) api.press();   // embiste para alcanzarlo
+        if (Math.sqrt(td) < 85 && now >= q.dashCd && bd && R2.next() < (0.15 + 0.45 * sk) * (c.pers ? c.pers(p) : 1)) api.press();   // embiste para alcanzarlo
       } else {                                                                   // sin ella: huir de quien la lleva (y del centro de las esquinas)
         var hs = [];
         for (a = 0; a < bombs.length; a++) if (bombs[a].ini && !bombs[a].done && bombs[a].holder >= 0 && bombs[a].holder !== p && !P[bombs[a].holder].st) hs.push(P[bombs[a].holder]);
@@ -304,7 +327,7 @@ FIESTA.LIVE.add('f_bombita', {
     var CASAS = ['#ff9ec7', '#ffd23f', '#7fd6c9', '#ffb36b', '#a9a0ff', '#8fd8ff', '#ff7a6a'];
     function montar3D() {
       var T = THREE, pl = PAL3[lv], k, a;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 70, 160], fov: 32 });
+      var esc = V3.escena({ juego: 'bombita', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 70, 160], fov: 32 });
       if (!esc) return null;
       esc.luces.hemi.color.set(pl.hemi[0]); esc.luces.hemi.groundColor.set(pl.hemi[1]); esc.luces.hemi.intensity = pl.hemi[2];
       esc.luces.sol.color.set(pl.sol[0]); esc.luces.sol.intensity = pl.sol[1];
@@ -322,6 +345,18 @@ FIESTA.LIVE.add('f_bombita', {
       piso.rotation.x = -Math.PI / 2; piso.receiveShadow = true; S3.add(piso);
       /* la pista: borde pintado amarillo y confeti pegado en el piso */
       var bw = AW * ESX + 1.6, bd = AH * ESZ + 1.6;
+      V3.detalle(S3, 'Sol de papelillos de la plaza', function (d) {
+        for(var i=0;i<24;i++){
+          var a=i*Math.PI/12;
+          d.caja(i%2?0xf4a043:0xffe297,Math.sin(a)*3.42,.012,Math.cos(a)*3.42,.29,.02,i%2?1.06:.68,0,a);
+        }
+        d.aro(0xf89a52,0,.011,0,5.55,Math.PI/2,0,.1);
+        for(i=0;i<12;i++){
+          a=i*Math.PI/6;
+          d.oval(i%2?0xf1b05c:0xf9d778,Math.sin(a)*1.44,.012,Math.cos(a)*1.44,.64,.023,1.7,0,a);
+        }
+        d.tubo(0xffd268,0,.013,0,1.7,.02);
+      });
       [[0, -bd / 2, bw, .18], [0, bd / 2, bw, .18], [-bw / 2, 0, .18, bd], [bw / 2, 0, .18, bd]].forEach(function (r) {
         var m = new T.Mesh(new T.PlaneGeometry(r[2], r[3]), tn('#ffd23f')); m.rotation.x = -Math.PI / 2; m.position.set(r[0], .02, r[1]); m.receiveShadow = true; S3.add(m);
       });
@@ -485,7 +520,7 @@ FIESTA.LIVE.add('f_bombita', {
       /* los jugadores */
       var pjs = [];
       for (k = 0; k < n; k++) {
-        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35 });   // manos libres: aquí se carga la bombita
+        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35, asiento: k });   // manos libres: aquí se carga la bombita
         pj.g.position.set(WX(P[k].x), 0, WZ(P[k].y)); S3.add(pj.g);
         var aro = new T.Mesh(new T.RingGeometry(.75, .95, 20), new T.MeshBasicMaterial({ color: s2.color && s2.color !== '#fff' ? s2.color : CONF[k % CONF.length], transparent: true, opacity: .85 }));
         aro.rotation.x = -Math.PI / 2; aro.position.y = .04; S3.add(aro);
@@ -499,6 +534,16 @@ FIESTA.LIVE.add('f_bombita', {
         var g3 = new T.Group(), mat = V3.toon('#3fa9ff', { op: .92, nuevo: true });
         var cu = V3.malla(new T.SphereGeometry(.55, 10, 8), null, { mat: mat, g: .06 }); cu.scale.set(1, 1.12, 1); g3.add(cu);
         var nu = V3.malla(new T.ConeGeometry(.14, .3, 6), null, { mat: mat, g: .1 }); nu.position.y = -.68; nu.rotation.x = Math.PI; g3.add(nu);
+        V3.detalle(g3, 'Pez globo de carnaval', function (d) {
+          for(var s=-1;s<=1;s+=2) {
+            d.oval(0xffca22,s*.54,-.055,0,.32,.35,.13,s*.44);
+            d.oval(0xfff9e9,s*.19,.07,.513,.21,.23,.08);
+            d.oval(0x21203b,s*.18,.06,.55,.105,.15,.058);
+            d.oval(0xff7382,s*.28,-.09,.46,.115,.065,.044);
+          }
+          d.oval(0x492642,0,-.115,.55,.14,.16,.065);
+          d.aro(0xffd732,0,-.58,0,.32,Math.PI/2);
+        });
         var br = new T.Mesh(new T.SphereGeometry(.14, 6, 4), new T.MeshBasicMaterial({ color: 0xffffff })); br.position.set(-.2, .25, .38); br.scale.set(1, 1.4, .5); g3.add(br);
         g3.visible = false; S3.add(g3);
         return { g: g3, mat: mat, cu: cu, de: null, vuelo: 1, quien: -1, latio: -9 };
@@ -535,7 +580,7 @@ FIESTA.LIVE.add('f_bombita', {
         mel: [76, 0, 78, 80, 0, 78, 76, 0, 73, 0, 76, 78, 0, 76, 73, 71, 73, 0, 76, 0, 78, 76, 73, 0, 75, 0, 78, 0, 76, 0, 80, 0] });
       var charcos = [], ondas = [];
       var part = V3.particulas(esc, 800);
-      esc.encuadrar(AW * ESX + 2, AH * ESZ + 3, new T.Vector3(0, .8, 2.2), .74);
+      esc.grupo(.7); esc.encuadrar(AW * ESX + 2, AH * ESZ + 3, new T.Vector3(0, .8, 2.2), .74);
       var R = V3.ultimo = { esc: esc, pjs: pjs, flecha: flecha, globos: globos, charcos: charcos, ondas: ondas, part: part, banderas: banderas, hojas: hojas, confT: 0,
         franja: franja, columna: columna, discoT: discoT, aroT: aroT, carroza: carroza, cabezon: cabezon, bailarines: bailarines, mangero: mangero, manguera: manguera,
         tambores: tambores, cueros: cueros, tamborero: tamborero, hemiBase: pl.hemi[0], aguaT: 0,
@@ -804,7 +849,7 @@ FIESTA.LIVE.add('f_bombita', {
       for (p = 0; p < n; p++) {
         if (P[p].st) continue;
         var s3 = v3.pjs[p], pt = v3.esc.proyectar(s3.x, 0, s3.z + 1.1);
-        txt(p === c.yo ? 'TÚ' : String(asiento(p).name || '').slice(0, 7), pt.x, pt.y, 12, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+        v3.esc.etiqueta(pt, String(asiento(p).corto || asiento(p).name || '').slice(0, 8), p === c.yo, 1 - (P[p].dashCd - now) / (P[p].dashDur || DASHCD[0]));
         var k2 = lleva(p); if (k2 > 1) { var pb = v3.esc.proyectar(s3.x + .9, 5.5, s3.z); txt('x' + k2, pb.x, pb.y, 13, '#fffdf2', 0, true); }
       }
       textos(f, now);
@@ -872,6 +917,11 @@ FIESTA.LIVE.add('f_bombita', {
       alCpu: function (p) { P[p].own = false; var r = c.remoto(p); if (r && !P[p].st) { P[p].x = r.x; P[p].y = r.y; } },
       alHum: function (p, o) { P[p].own = false; if (o) { if (o.st && !P[p].st) elim(p, o.sc); else if (!o.st) { P[p].x = o.x; P[p].y = o.y; } } },
       alRemoto: function (p, o) { if (o && o.st && !P[p].st) elim(p, o.sc); },
+      estadoA: function (p) {
+        var q = P[p];
+        if (q.st) return { texto: 'FUERA' };
+        return { seg: q.dashCd - c.ahora(), total: q.dashDur || DASHCD[0] };
+      },
       scores: function () {
         var out = [], p;
         for (p = 0; p < n; p++) out.push(P[p].st ? P[p].sc : dur * 30 + 1);
@@ -913,7 +963,7 @@ FIESTA.LIVE.add('f_bombita', {
         for (a = 0; a < ord.length; a++) {
           p = ord[a]; var q = P[p];
           persona(p, ox + q.x, oy + q.y, now);
-          txt(p === c.yo ? 'TÚ' : String(asiento(p).name || '').slice(0, 7), ox + q.x, oy + q.y + 15, 11, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+          txt(p === c.yo ? 'TÚ' : String(asiento(p).corto || asiento(p).name || '').slice(0, 8), ox + q.x, oy + q.y + 15, 11, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
         }
         /* mojados: en la acera, con el pelo hecho sopa */
         var tn = 0;

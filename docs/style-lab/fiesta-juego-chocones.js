@@ -53,6 +53,10 @@ var COS = [], SIN = [];
 (function () { for (var i = 0; i < HD; i++) { COS.push(Math.cos(i * 2 * Math.PI / HD)); SIN.push(Math.sin(i * 2 * Math.PI / HD)); } })();
 function q4(v) { return Math.round(v * 4) / 4; }
 function q64(v) { return Math.round(v * 64) / 64; }
+// Facilita salir de las esquinas sin quitar la inercia del acelerón.
+function giroMax(q) {
+  return TURN + Math.round(7 * Math.max(0, 1 - (q.vx * q.vx + q.vy * q.vy) / 16));
+}
 function cl(v, a, b) { return v < a ? a : v > b ? b : v; }
 function S(s, x, y, col) { if (typeof say === 'function') say(s, x, y, col); }
 function SND(f, d, ty, v, sl) { if (typeof snd === 'function') snd(f, d, ty, v, sl); }
@@ -69,8 +73,8 @@ FIESTA.LIVE.add('f_chocones', {
   limites: { scoreMax: SC_MAX, scoreRate: SC_RATE, minT: 33, finTemprano: 1 },
   packN: PACKN, packDiscretos: DISC,
   carta: {
-    obj: '¡Pégale con tu frente al carrito rival por el costado o por la cola! Por detrás vale doble.',
-    gana: 'Más puntos gana (los dos del equipo). Al apagado le vale +1. Empate: muerte súbita, el primer punto gana.',
+    obj: 'Choca de frente contra el costado del rival. ¡Por detrás vale doble!',
+    gana: 'Sumen más puntos. Rival sin luz = +1 extra. Si empatan, gana el próximo golpe.',
     como: { tactil: 'Joystick: dirigir · A: ¡acelerón!', teclado: 'WASD o flechas: dirigir · ESPACIO: ¡acelerón!' },
     roles: null,
     demos: [{
@@ -172,7 +176,7 @@ FIESTA.LIVE.add('f_chocones', {
         if (q.stun > 0) { q.stun--; q.h = (q.h + SPIN) % HD; q.bst = 0; }
         else if (off) { q.bst = 0; fr = FRIC_OFF; }
         else {
-          if (len > 0.25) { var dd = dAng(q.h, angOf(ex, ey)); q.h = (q.h + cl(dd, -TURN, TURN) + HD) % HD; acc = ACC * Math.min(1, (len - 0.25) / 0.6); }
+          if (len > 0.25) { var dd = dAng(q.h, angOf(ex, ey)); q.h = (q.h + cl(dd, -giroMax(q), giroMax(q)) + HD) % HD; acc = ACC * Math.min(1, (len - 0.25) / 0.6); }
           if (tapN > 0 && q.cd === 0) { q.bst = BOOST_T; q.cd = BOOST_T + BOOST_CD; }
           if (q.bst > 0) { acc = ACC_B; q.bst--; }
           if (pad) acc += PAD_ACC;
@@ -202,8 +206,14 @@ FIESTA.LIVE.add('f_chocones', {
         var rel = (B.vx - A.vx) * nx + (B.vy - A.vy) * ny;
         if (rel >= 0) continue;
         var pAB = -rel > HIT_V ? puntos(A, B, nx, ny, i2, j, k) : 0, pBA = -rel > HIT_V ? puntos(B, A, -nx, -ny, j, i2, k) : 0;
-        var J = -(1 + REST_C) * rel / 2;
+        // Absorber los roces lentos evita vibración. Conservar el rebote de goma en impactos fuertes.
+        var elasticidad = REST_C * Math.min(1, -rel / HIT_V);
+        var J = -(1 + elasticidad) * rel / 2;
         A.vx -= J * nx; A.vy -= J * ny; B.vx += J * nx; B.vy += J * ny;
+        if (-rel > HIT_V) {                                              // golpe descentrado: a cada uno lo tuerce hacia donde le pegaron (hasta ~20 grados)
+          var gi = Math.min(1, -rel / VMAX_B) * HD / 18, ca = COS[A.h] * ny - SIN[A.h] * nx, cb = SIN[B.h] * nx - COS[B.h] * ny;
+          A.h = (A.h - Math.round(gi * ca) + HD) % HD; B.h = (B.h - Math.round(gi * cb) + HD) % HD;
+        }
         if (pAB > 0) anota(i2, j, pAB, nx, ny);
         else if (pBA > 0) anota(j, i2, pBA, -nx, -ny);
       }
@@ -302,7 +312,7 @@ FIESTA.LIVE.add('f_chocones', {
       } else {
         var e = c.eje(c.yo) || { x: 0, y: 0 }, ax = +e.x || 0, ay = +e.y || 0, len = Math.sqrt(ax * ax + ay * ay); if (len > 1) { ax /= len; ay /= len; len = 1; }
         var acc = 0, pOil = onOil(mp.x, mp.y, st.k + t), pPad = onPad(mp.x, mp.y);
-        if (len > 0.25) { mp.h = (mp.h + Math.round(cl(dAng(mp.h, angOf(ax, ay)), -TURN * f, TURN * f)) + HD) % HD; acc = ACC * Math.min(1, (len - 0.25) / 0.6); }
+        if (len > 0.25) { mp.h = (mp.h + Math.round(cl(dAng(mp.h, angOf(ax, ay)), -giroMax(mp) * f, giroMax(mp) * f)) + HD) % HD; acc = ACC * Math.min(1, (len - 0.25) / 0.6); }
         if (a.bst > 0 || boostFx > 0) acc = ACC_B;
         if (pPad) acc += PAD_ACC;
         var hx = COS[mp.h], hy = SIN[mp.h], fw = mp.vx * hx + mp.vy * hy, la = -mp.vx * hy + mp.vy * hx;
@@ -437,7 +447,7 @@ FIESTA.LIVE.add('f_chocones', {
         if (S0.mode === 1 && S0.tg >= 0) {
           var t2 = st.p[S0.tg], td = dist(t2.x, t2.y, me.x, me.y) || 1, al = (COS[q.h] * (t2.x - me.x) + SIN[q.h] * (t2.y - me.y)) / td;
           var esp3 = (COS[t2.h] * (me.x - t2.x) + SIN[t2.h] * (me.y - t2.y)) / td;
-          if (al > 0.97 - 0.2 * (1 - sk) && td < 70 + 110 * sk && t2.imm < 4 && esp3 < 0.6) press = S0.r.next() < 0.12 + 0.4 * sk;
+          if (al > 0.97 - 0.2 * (1 - sk) && td < 70 + 110 * sk && t2.imm < 4 && esp3 < 0.6) press = S0.r.next() < (0.12 + 0.4 * sk) * (c.pers ? c.pers(pp) : 1);
         } else if (S0.mode === 2 && d > 30 && sk > 0.5) press = (COS[q.h] * dx + SIN[q.h] * dy) / (d || 1) > 0.8 && S0.r.next() < 0.3 * sk;   // la buena sale del apagón a todo dar
         if (!press && S0.r.next() < 0.012 * (1 - sk)) press = true;                                  // la mala lo gasta a lo loco
         if (press) api.press('a');
@@ -556,9 +566,22 @@ FIESTA.LIVE.add('f_chocones', {
       var tablero = M(new T.BoxGeometry(1.3, .4, .45), V3.oscurecer(col, .75), { g: .03 }); tablero.position.set(0, 1.0, R3 * .62); g3.add(tablero);
       var franja = M(new T.BoxGeometry(1.32, .1, .47), '#fffdf2', { borde: false }); franja.position.set(0, 1.21, R3 * .62); g3.add(franja);
       var espaldar = M(new T.BoxGeometry(1.2, .85, .22), '#3a3858', { g: .03 }); espaldar.position.set(0, 1.25, -R3 * .62); g3.add(espaldar);
+      V3.detalle(g3, 'Alerón de carreras', function (d) {
+        for(var s=-1;s<=1;s+=2) {
+          d.caja(0x1e2844,s*.56,1.06,-.915,.095,.6,.11,-s*.08);
+          d.caja(0xffbf22,s*.886,1.35,-.953,.076,.24,.45,0,0,-.21);
+          d.tubo(0xf3d7ab,s*.72,.68,.77,.24,.19,0,0,Math.PI/2);
+        }
+        d.caja(0xfff5dc,0,1.35,-.95,1.78,.084,.37,0,0,-.21);
+        for(var i=0;i<10;i++) d.caja(0x252845,-.765+i*.17,1.404,-.95+(i%2 ? .08 : -.08),.17,.041,.165,0,0,-.21);
+      });
       if (!esLoco) { var volante = M(new T.TorusGeometry(.2, .04, 5, 12), '#2a2a34', { borde: false }); volante.position.set(0, 1.32, R3 * .42); volante.rotation.x = -.9; g3.add(volante); }
       var faroM = V3.toon('#fffdf2', { em: '#fff6c0', emI: lv === 3 ? 1.6 : .5 }), colaOn = V3.toon('#ff3b4e', { em: '#ff2030', emI: 1.2 }), colaOff = V3.toon('#5a2a2a'), colas = [];
       for (k = -1; k <= 1; k += 2) {
+        var ala = M(new T.SphereGeometry(1, 16, 10), null, { mat: mat, borde: false });
+        ala.scale.set(.24, .26, .79); ala.position.set(k * .77, .87, 0); g3.add(ala);
+        var banda = M(new T.BoxGeometry(.09, .04, .63), '#fff4bd', { borde: false });
+        banda.position.set(k * .77, 1.1, 0); g3.add(banda);
         var fa = M(new T.SphereGeometry(.12, 7, 5), null, { mat: faroM, borde: false }); fa.position.set(k * .42, .78, R3 * .99); g3.add(fa);
         var co = M(new T.BoxGeometry(.26, .14, .08), null, { mat: colaOn, borde: false }); co.position.set(k * .42, .78, -R3 * .99); g3.add(co); colas.push(co);
       }
@@ -582,7 +605,7 @@ FIESTA.LIVE.add('f_chocones', {
     }
     function montar3D() {
       var T = THREE, pl = PAL3[lv], k, s, i2;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 70, 170], fov: 32 });
+      var esc = V3.escena({ juego: 'chocones', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 70, 170], fov: 32 });
       if (!esc) return null;
       /* la música: gaita zuliana de feria (la de la Chinita), i–iv–V–i en La menor */
       V3.pista('chocones', { bpm: 128, acordes: [[57, 60, 64], [50, 53, 57], [52, 56, 59], [57, 60, 64]],
@@ -609,11 +632,23 @@ FIESTA.LIVE.add('f_chocones', {
       }, [PW3 / 4, PD3 / 4]);
       var piso = new T.Mesh(new T.PlaneGeometry(PW3, PD3), new T.MeshToonMaterial({ map: planchas, gradientMap: gmap }));
       piso.rotation.x = -Math.PI / 2; piso.position.y = PY + .005; piso.receiveShadow = true; S3.add(piso);
+      V3.pintura(S3, PW3, PD3, PY + .009, true);
       [[0, 0, PW3, .1], [0, 0, .1, PD3]].forEach(function (r) {                                         // las líneas de los 4 sectores
         var m = new T.Mesh(new T.PlaneGeometry(r[2], r[3]), tn(pl.techo)); m.rotation.x = -Math.PI / 2; m.position.set(r[0], PY + .012, r[1]); m.receiveShadow = true; S3.add(m);
       });
       /* la baranda de goma con su franja amarilla */
       var bh = .7, bt = .55;
+      V3.detalle(S3, 'Marquesina de la pista eléctrica', function (d) {
+        for(var s=-1;s<=1;s+=2) {
+          var z=s*(PD3/2+.28);
+          d.caja(0x2d3251,0,PY+.75,z,PW3,.16,.51);
+          for(var i=-18;i<=18;i++) {
+            var x=i*(PW3/38);
+            d.caja(i<0?0x36d5f1:0xfe6264,x,PY+.86,z,.64,.08,.28);
+            if(i%3===0) d.oval(0xffea9f,x,PY+.98,z,.31,.22,.29);
+          }
+        }
+      });
       [[0, -PD3 / 2 - bt / 2, PW3 + 2 * bt, bt], [0, PD3 / 2 + bt / 2, PW3 + 2 * bt, bt], [-PW3 / 2 - bt / 2, 0, bt, PD3], [PW3 / 2 + bt / 2, 0, bt, PD3]].forEach(function (r) {
         var b = M(new T.BoxGeometry(r[2], bh, r[3]), pl.goma, { g: .02, recibe: true }); b.position.set(r[0], PY + bh / 2, r[1]); S3.add(b);
         var fr = M(new T.BoxGeometry(r[2] + .02, .14, r[3] + .02), '#ffd23f', { borde: false }); fr.position.set(r[0], PY + bh * .62, r[1]); S3.add(fr);
@@ -741,13 +776,13 @@ FIESTA.LIVE.add('f_chocones', {
       var cars = [];
       for (k = 0; k < n; k++) {
         var cv = carro3D(sideColor(side[k]), k === c.yo, false);
-        cv.pj = V3.PJ.crear(asiento(k).ch || 'tu', { prop: false, escala: 1.3 });
+        cv.pj = V3.PJ.crear(asiento(k).ch || 'tu', { prop: false, escala: 1.3, asiento: k, fijo: 1 });
         cv.pj.g.position.set(0, ASI, -.25); cv.g.add(cv.pj.g); S3.add(cv.g); cars.push(cv);
       }
       var loco3 = null; if (lv >= 3) { loco3 = carro3D('#b07ac9', false, true); S3.add(loco3.g); }
       var flecha = M(new T.ConeGeometry(.35, .7, 4), '#ffd23f', { g: .1 }); flecha.rotation.x = Math.PI; flecha.visible = false; S3.add(flecha);
       var part = V3.particulas(esc, 700);
-      esc.encuadrar(PW3 + 4, PD3 + 9, new T.Vector3(0, 1.2, -1.6), .95);
+      esc.grupo(.78); esc.encuadrar(PW3 + 4, PD3 + 9, new T.Vector3(0, 1.2, -1.6), .95);
       return V3.ultimo = { esc: esc, pl: pl, cars: cars, loco: loco3, flecha: flecha, part: part, sec: sec, focos: focos, focosOn: focosOn, focoOff: focoOff, bombC: bombC,
         rueda: rueda, cabinas: cabinas, hojas: hojas, senor: senor, publico: publico, pads: padM, oil: oilM, muros: murM, globos: globos, toques: {}, ultGolpe: -9, golT: -9 };
     }
@@ -888,15 +923,32 @@ FIESTA.LIVE.add('f_chocones', {
       for (s = 0; s < 4; s++) {                                                                       // ¡OJO! / SIN LUZ sobre cada sector
         var ph = faseSec(st.k, s); if (ph === 0) continue;
         var pc = v3.esc.proyectar(WX(((s & 1) ? .75 : .25) * FW), PY, WZ(((s & 2) ? .75 : .25) * FH));
-        if (ph === 1 && Math.floor(at * 10) % 2 === 0) txt('¡OJO!', pc.x, pc.y, 22, '#ffd23f', 0, true);
-        else if (ph === 2) txt('SIN LUZ', pc.x, pc.y, 20, '#8a8aa8', 0, true);
+        var evento = apagAt(st.k), falta = ph === 1 ? apag[evento.j].t + WARN - st.k : evento.left;
+        var parte = cl(falta / (ph === 1 ? WARN : OFF), 0, 1);
+        rr(pc.x - 42, pc.y - 13, 84, 28, 8, INK, 1);
+        txt(ph === 1 ? '¡SAL DE AHÍ!' : 'SIN LUZ', pc.x, pc.y - 2, 12, ph === 1 ? '#ffd23f' : '#cddcff', 0, true);
+        if (parte > .05) rr(pc.x - 35, pc.y + 7, 70 * parte, 4, 2, ph === 1 ? '#ff804a' : '#90caff', 0);
       }
       for (k = 0; k < n; k++) {                                                                       // nombres, la barra del acelerón y ¡SIN LUZ!
         var ps = posOf(k), q = st.p[k], mine = k === c.yo, pana = c.yo >= 0 && c.yo < n && !mine && side[k] === side[c.yo];
         var pt = v3.esc.proyectar(WX(ps.x), PY, WZ(ps.y) + R3 + .55);
-        txt(mine ? 'TÚ' : pana ? 'PANA' : String(asiento(k).name || '').slice(0, 7), pt.x, pt.y, 11, mine ? '#ffd23f' : '#fffdf2', 0, true);
-        if (mine) { var lista = q.cd === 0 ? 1 : 1 - q.cd / (BOOST_T + BOOST_CD); rr(pt.x - 18, pt.y + 9, 36, 5, 2, INK, 0); rr(pt.x - 17, pt.y + 10, 34 * lista, 3, 1, lista >= 1 ? '#4fd06a' : '#ffd23f', 0); }
-        if (faseSec(st.k, sectorOf(ps.x, ps.y)) === 2) txt('¡SIN LUZ!', pt.x, pt.y + (mine ? 24 : 14), 10, '#ffd23f', 0, true);
+        var apagado = faseSec(st.k, sectorOf(ps.x, ps.y)) === 2;
+        if (mine) {
+          var listo = !apagado && !q.stun && !q.cd, carga = 1 - q.cd / (BOOST_T + BOOST_CD);
+          var color = listo ? '#56ffcb' : apagado || q.stun ? '#bcb6d3' : '#ffe14d';
+          var h = ps.h === undefined ? q.h : ps.h;
+          if (!apagado && !q.stun) {
+            var punta = v3.esc.proyectar(WX(ps.x + COS[h] * 30), PY, WZ(ps.y + SIN[h] * 30));
+            var centro = v3.esc.proyectar(WX(ps.x), PY, WZ(ps.y));
+            var ang = Math.atan2(punta.y - centro.y, punta.x - centro.x), ux = Math.cos(ang), uy = Math.sin(ang);
+            poly([[punta.x + ux * 9, punta.y + uy * 9], [punta.x - ux * 5 - uy * 7, punta.y - uy * 5 + ux * 7],
+              [punta.x - ux * 5 + uy * 7, punta.y - uy * 5 - ux * 7]], color, 3);
+          }
+          rr(pt.x - 26, pt.y - 7, 52, 23, 7, INK, 1);
+          txt(q.stun ? '¡AY!' : q.bst ? '¡TURBO!' : listo ? 'TÚ · A' : 'TÚ', pt.x, pt.y + 1, 11, color, 0, true);
+          if (carga > .04) rr(pt.x - 21, pt.y + 9, 42 * carga, 4, 2, color, 0);
+        } else txt(pana ? 'PANA' : String(asiento(k).corto || asiento(k).name || '').slice(0, 8), pt.x, pt.y, 12, pana ? '#bcdfff' : '#fffdf2', 0, false);
+        if (apagado) txt('¡SIN LUZ!', pt.x, pt.y + (mine ? 24 : 14), 10, '#ffd23f', 0, true);
       }
       if (lv >= 3) { var pl2 = v3.esc.proyectar(WX(st.lo.x), 2.4, WZ(st.lo.y)); txt('¡LOCO!', pl2.x, pl2.y, 11, '#fffdf2', 0, true); }
       for (k = 0; k < fx.length; k++) {                                                               // ¡TOMA! +1 / ¡POR DETRÁS! +2 flotando
@@ -1078,8 +1130,9 @@ FIESTA.LIVE.add('f_chocones', {
       rr(cx - 74, top, 148, 44, 12, '#14101c', 3); rr(cx - 70, top + 4, 6, 36, 3, sideColor(0), 0); rr(cx + 64, top + 4, 6, 36, 3, sideColor(1), 0);
       txt(String(s0), cx - 34, top + 22, 32, '#fffdf2', 0, true); txt('-', cx, top + 22, 26, '#ffd23f', 0, true); txt(String(s1), cx + 34, top + 22, 32, '#fffdf2', 0, true);
       if (st.k >= regT && s0 === s1) txt('MUERTE SÚBITA · ' + Math.max(0, Math.ceil((durT - st.k) / TK)) + ' s', cx, top + 54, 13, '#ff8a8a', 0, true);
-      else txt(Math.max(0, Math.ceil((regT - st.k) / TK)) + ' s', cx, top + 54, 12, '#fffdf2', 0, true);
-      if (bannerT > 0 && banner) { var pz = 1 + Math.sin(at * 16) * 0.05; txt(banner.s, cx, l.cy - 14, Math.min(34, 0.92 * (f.x1 - f.x0) / (0.8 * banner.s.length + 1)) * pz, banner.col, 0, true); }
+      else txt(Math.max(0, Math.ceil((regT - st.k) / TK)) + ' s', cx, top + 54, 12, '#fffdf2', 0, false);
+      if (v3 && bannerT > 0 && banner) v3.esc.aviso(cx, 174, banner.s, banner.col, bannerT);
+      else if (bannerT > 0 && banner) { var pz = 1 + Math.sin(at * 16) * 0.05; txt(banner.s, cx, l.cy - 14, Math.min(34, 0.92 * (f.x1 - f.x0) / (0.8 * banner.s.length + 1)) * pz, banner.col, 0, true); }
       if (bubT > 0 && bub) { var bw = 186; rr(tq.x + 30, tq.y - 70, bw, 28, 10, '#fffdf2', 2.5); poly([[tq.x + 40, tq.y - 43], [tq.x + 54, tq.y - 43], [tq.x + 30, tq.y - 30]], '#fffdf2', 0); txt(bub.s, tq.x + 30 + bw / 2, tq.y - 56, 12, INK, 0, true); }
       if (c.ahora() >= -0.4 && c.ahora() < 2 && !c.practica) txt('¡A CHOCAR!', cx, l.cy + 4, 24, '#fffdf2', 0, true);
     }
@@ -1088,6 +1141,13 @@ FIESTA.LIVE.add('f_chocones', {
     return {
       update: update, draw: draw, ai: ai,
       step: step, pack: pack, unpack: load, restore: load, lerp: lerp, predict: predict,
+      estadoA: function (p) {
+        var q = st.p[p];
+        if (apagado(p)) return { texto: 'SIN LUZ' };
+        if (q.stun) return { texto: 'GIRANDO' };
+        if (q.bst) return { texto: '¡TURBO!' };
+        return { seg: q.cd / TK, total: (BOOST_T + BOOST_CD) / TK };
+      },
       scores: function () { var a = [], j; for (j = 0; j < n; j++) a.push(st.p[j].sc); return a; },
       done: function () { return st.k >= regT && teamScore(0) !== teamScore(1); },
       vivo: function () { return true; },

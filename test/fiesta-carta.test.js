@@ -364,3 +364,13 @@ test('carta/dibujar equipos: tarjeta con el texto de TU rol, demo propio, «Tu p
     C.cerrar();
   }
 });
+
+test('los botones muestran las acciones del rol y del puesto real del equipo', () => {
+  const c = { yo: 2, solo: 2, equipos: [0, 1, 0, 1] };
+  assert.deepStrictEqual(CA.acciones('f_patilla', c), ['LANZAR']);
+  assert.deepStrictEqual(CA.acciones('f_hallacas', c), ['AMARRAR', 'AYUDAR']);
+  c.yo = 1;
+  assert.deepStrictEqual(CA.acciones('f_patilla', c), ['ESQUIVAR']);
+  assert.deepStrictEqual(CA.acciones('f_cava', c), ['LANZAR']);
+  assert.deepStrictEqual(CA.acciones('f_futbolito', c), ['PASE / TIRO', 'SALTAR']);
+});

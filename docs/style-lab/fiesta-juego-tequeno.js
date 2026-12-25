@@ -274,9 +274,13 @@ FIESTA.LIVE.add('f_tequeno', {
         if (gt >= sl.t0 && gt - sl.t0 > sl.tl) { q.oi++; nuevoPed(q, sl, gt); }
       }
       /* A */
-      if ((tp || (h && !q.hOld)) && q.stun <= 0 && q.acd <= 0) {
-        j = Math.round(q.x);
-        if (Math.abs(q.x - j) < PARA) { accion(q, panEn(j, gt), gt); q.acd = ACD; }
+      if ((tp || (h && !q.hOld)) && q.stun <= 0) {
+        q.turno = cl(Math.round(q.x + q.dir * .15), 0, NP - 1);
+        q.turnoHasta = gt + .10;
+      }
+      if (gt <= q.turnoHasta && q.stun <= 0 && q.acd <= 0) {
+        j = q.turno;
+        if (Math.abs(q.x - j) < PARA) { q.turnoHasta = -1; accion(q, panEn(j, gt), gt); q.acd = ACD; }
       }
       q.hOld = h;
     }
@@ -460,7 +464,7 @@ FIESTA.LIVE.add('f_tequeno', {
       var TH = THREE, pl = PAL3[lv], j, a;
       V3.pista('tequeno', { bpm: 152, acordes: [[48, 52, 55], [53, 57, 60], [55, 59, 62], [48, 52, 55]],   // merengue de cumpleaños: I–IV–V–I en Do
         mel: [72, 0, 74, 76, 0, 74, 72, 0, 79, 0, 77, 76, 0, 74, 72, 0, 74, 0, 76, 77, 0, 79, 81, 0, 79, 77, 76, 74, 72, 0, 0, 0] });
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 90, 220], fov: 32 });
+      var esc = V3.escena({ juego: 'tequeno', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 90, 220], fov: 32 });
       if (!esc) return null;
       esc.luces.hemi.color.set(pl.hemi[0]); esc.luces.hemi.groundColor.set(pl.hemi[1]); esc.luces.hemi.intensity = pl.hemi[2];
       esc.luces.sol.color.set(pl.sol[0]); esc.luces.sol.intensity = pl.sol[1];
@@ -475,6 +479,20 @@ FIESTA.LIVE.add('f_tequeno', {
       piso.rotation.x = -Math.PI / 2; piso.position.z = 4; piso.receiveShadow = true; S3.add(piso);
       /* la pared del fondo: azulejos abajo, pintura arriba */
       var pared = M(new TH.BoxGeometry(80, 10, .3), pl.pared, { borde: false, recibe: true }); pared.position.set(0, 5, -3.6); S3.add(pared);
+      V3.detalle(S3, 'Relojes de cocina', function (d) {
+        [-1,1].forEach(function (s) {
+          var x=s*5.45;
+          d.tubo(0xfff6dc,x,4.4,-3.3,1.69,.2,0,0,Math.PI/2);
+          d.aro(0xc53c35,x,4.4,-3.18,1.72);
+          for(var i=0;i<12;i++) {
+            var a=i*Math.PI/6;
+            d.caja(0x2d3452,x+.66*Math.sin(a),4.4+.66*Math.cos(a),-3.18,.06,.16,.04,-a);
+          }
+          d.caja(0x252d44,x+.13,4.51,-3.13,.09,.42,.05,-.86);
+          d.caja(0xd83835,x-.19,4.61,-3.11,.06,.62,.05,.74);
+          d.oval(0x262940,x,4.4,-3.07,.2,.2,.1);
+        });
+      });
       var azu = V3.texturaCanvas(128, 128, function (x, w, h) {
         x.fillStyle = '#f8f4ea'; x.fillRect(0, 0, w, h); x.fillStyle = pl.azul;
         for (var i2 = 0; i2 < 4; i2++) for (var j2 = 0; j2 < 4; j2++) { x.fillRect(i2 * 32 + 3, j2 * 32 + 3, 26, 26); x.fillStyle = (i2 + j2) % 2 ? pl.azul : '#fdfaf2'; }
@@ -552,6 +570,12 @@ FIESTA.LIVE.add('f_tequeno', {
           var px = PX(k, j), sg = new TH.Group(); sg.position.set(px, ALTO + .2, ZP); S3.add(sg);
           var olla = M(new TH.CylinderGeometry(.62, .48, .22, 14), '#2a2638', { g: .04 }); sg.add(olla);
           var mango = M(new TH.BoxGeometry(.12, .07, .7), '#2a2638', { g: .06 }); mango.position.set(0, .06, -.9); sg.add(mango);
+          V3.detalle(sg, 'Sartén de hierro', function (d) {
+            d.aro(0xba9891,0,.103,0,1.21,Math.PI/2);
+            d.caja(0x944022,0,.073,-1.055,.186,.137,.55);
+            d.aro(0x42383a,0,.086,-1.36,.174,Math.PI/2);
+            for(var i=0;i<3;i++) d.tubo(0xffbd56,0,.155,-.89-.16*i,.06,.024);
+          });
           var aceite = V3.malla(new TH.CylinderGeometry(.55, .55, .02, 14), null, { mat: V3.toon('#d9a22a', { em: '#ff9a2e', emI: .25, nuevo: true }), borde: false }); aceite.position.y = .1; sg.add(aceite);
           var aro = new TH.Mesh(new TH.TorusGeometry(.66, .06, 6, 20), new TH.MeshBasicMaterial({ color: 0xff3b4e, transparent: true, opacity: 0, depthWrite: false })); aro.rotation.x = Math.PI / 2; aro.position.y = .12; sg.add(aro);
           var tq = new TH.Group(), mTq = V3.toon('#f3e3b0', { nuevo: true });
@@ -565,7 +589,7 @@ FIESTA.LIVE.add('f_tequeno', {
         }
         panes.push(fila);
         /* el cocinero con su paleta */
-        var pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35 });
+        var pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35, asiento: k });
         var x3 = PX(k, P[k].x); pj.g.position.set(x3, 0, ZJ); pj.g.rotation.order = 'YXZ'; S3.add(pj.g);
         try { var mano = pj.mano('der'); if (mano) { var paleta = M(new TH.BoxGeometry(.05, .5, .05), '#7a4a2a', { g: .08 }); paleta.position.y = -.2; mano.add(paleta); var hoja2 = M(new TH.BoxGeometry(.22, .2, .03), '#c9ccd6', { g: .08 }); hoja2.position.y = -.5; mano.add(hoja2); } } catch (e) { /* sin mano: sin paleta */ }
         pjs.push({ pj: pj, x: x3, px: x3, rumbo: 0, caraT: -9, caraK: 'normal', polvoT: 0, sq: 0, sqV: 0, giro: 0, saltoT: -9, mira: 0 });
@@ -611,7 +635,7 @@ FIESTA.LIVE.add('f_tequeno', {
       }
       var part = V3.particulas(esc, 700);
       var cam = { x: 0, w: ancho, h: 7.4 };
-      esc.encuadrar(cam.w, cam.h, new TH.Vector3(0, 1.9, -.2), .42);
+      esc.encuadrar(cam.w, cam.h, new TH.Vector3(0, 3.3, -.2), .42);
       return V3.ultimo = { esc: esc, pjs: pjs, panes: panes, llamas: llamas, matLlama: matLlama, matLlamaR: matLlamaR, matLlamaB: matLlamaB, invitados: invitados, bombona: bombona, pajaros: pajaros, aspas: aspas, cortinas: cortinas,
         gasT: -9, grasaT: -9, movT: -9, faseT: -9, hiss: 0, banderas: banderas, bombillos: bombillos, globos: globos,
         pina: pina, mama: mama, abuela: abuela, flecha: flecha, cieloV: cieloV, part: part, cam: cam, ancho: ancho, avisos: [], mamaT: -9, mamaK: 'saludar', mamaX: 0, abuT: -9, abuK: 'quieto', invT: -9, invTri: -9 };
@@ -811,13 +835,13 @@ FIESTA.LIVE.add('f_tequeno', {
       /* cámara: en pantalla angosta sigue tu cocina; si no, todas */
       var f = vista(), angosta = f.x1 - f.x0 < 560 && c.yo >= 0, cx = angosta ? SX(c.yo) : 0, cw = angosta ? DXS * 1.2 : V.ancho;
       var kc = Math.min(1, dt * 3); V.cam.x += (cx - V.cam.x) * kc; V.cam.w += (cw - V.cam.w) * kc;
-      V.esc.encuadrar(V.cam.w, V.cam.h * (angosta ? .8 : 1), new TH.Vector3(V.cam.x, 1.9, -.2), .42);
+      V.esc.encuadrar(V.cam.w, V.cam.h * (angosta ? .8 : 1), new TH.Vector3(V.cam.x, angosta ? 1.9 : 3.3, -.2), .42);
     }
     function marcador3D(f, gt) {
       var V = v3, p, j, cx = (f.x0 + f.x1) / 2, angosta = f.x1 - f.x0 < 560;
       for (p = 0; p < n; p++) {
         var q = P[p], s3 = V.pjs[p], pn = V.esc.proyectar(s3.x, 3.35, ZJ), pp = V.esc.proyectar(SX(p), .55, ZP + 1);
-        txt(p === c.yo ? 'TÚ' : String(asiento(p).name || '').slice(0, 7), pn.x, pn.y, 12, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+        v3.esc.etiqueta(pn, String(asiento(p).corto || asiento(p).name || '').slice(0, 8), p === c.yo);
         txt(String(q.pts), pp.x, pp.y, angosta && p !== c.yo ? 14 : 22, '#fffdf2', 0, true);
         if (q.cb >= 2) txt('COMBO x' + q.cb, pp.x, pp.y + 20, 12, '#ffd23f', 0, true);
         for (j = 0; j < NP; j++) { var av = gt >= 0 ? avisoChispa(j, gt) : 0; if (av > 0) { var pa2 = V.esc.proyectar(V.panes[p][j].x, ALTO + 1.3, ZP); txt('¡!', pa2.x, pa2.y - av * 6, 16 + av * 6, '#ff3b4e', 0, true); } }
@@ -920,6 +944,15 @@ FIESTA.LIVE.add('f_tequeno', {
             if (A.w <= 0) { api.press('a'); A.pT = gt; A.wj = -1; }
           } else if ((pa.s === 1 || pa.s === 2) && pa.u >= A.tg[pt]) { api.press('a'); A.pT = gt; }
         }
+      },
+      estadoA: function (p) {
+        var t = c.ahora();
+        var q = P[p], j = panEn(Math.round(q.x), t), pa = q.pan[j];
+        if (q.stun > 0) return { texto: '¡QUEMA!', seg: q.stun, total: STUN };
+        if (pa.s === 3) return { texto: 'LIMPIAR', seg: pa.cd, total: SUCIO };
+        if (pa.s === 0) return { texto: accEn(j, t) === 2 ? 'SIN GAS' : 'ECHAR' };
+        if (!oscuro(t) && Math.abs(pa.u - gLado(pa)) <= HW) return { texto: '¡AHORA!' };
+        return { texto: pa.s === 1 ? 'VOLTEAR' : 'SACAR' };
       },
       scores: function () {
         var out = [], p;

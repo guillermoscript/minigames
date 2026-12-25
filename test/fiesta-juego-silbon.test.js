@@ -146,12 +146,12 @@ test('linterna: A enciende 2 s (va en el cuerpo `l`) y luego recarga', () => {
 
 test('puntaje aditivo: solo 2 por mango que falta, trío 1 fijo; el solo gana si falta alguno (compara 1v3 del reductor)', () => {
   const eq = [0, 1, 1, 1];
-  for (let e = 0; e <= 7; e++) {
-    const sc = [2 * (7 - e), 1, 1, 1], pu = REGLAS.compara('1v3', eq, sc).puestos;
-    assert.strictEqual(pu[0] === 1 && pu[1] === 2, e < 7, 'entregados=' + e);
+  for (let e = 0; e <= 6; e++) {
+    const sc = [2 * (6 - e), 1, 1, 1], pu = REGLAS.compara('1v3', eq, sc).puestos;
+    assert.strictEqual(pu[0] === 1 && pu[1] === 2, e < 6, 'entregados=' + e);
   }
-  assert.deepStrictEqual(nuevo().g.scores(), [14, 1, 1, 1]);
-  assert.deepStrictEqual(mkCtx(DEF, { n: 2, solo: 1, yo: 0, seed: 3 }).g.scores(), [1, 14]);
+  assert.deepStrictEqual(nuevo().g.scores(), [12, 1, 1, 1]);
+  assert.deepStrictEqual(mkCtx(DEF, { n: 2, solo: 1, yo: 0, seed: 3 }).g.scores(), [1, 12]);
 });
 
 test('CPU: solo CPU contra trío ocioso gana el solo; solo ocioso contra trío CPU lo pierde (los 3 niveles)', () => {

@@ -108,7 +108,7 @@ FIESTA.LIVE.add('f_cava', {
     }
     var DER_PH = rng.next() * 6.283;
     /* COCOS (peligro) y HIELO SECO (premio) que caen de las palmeras en cada carril (espejo), y LLUVIA DE FRÍAS (lanzas el doble de rápido y todo vale +1). Todo función pura del tiempo. */
-    var DROPS = [], td = Math.max(2.6, dur * 0.1), DUR_F = 0.9, RAIN = [[dur * 0.42, 3.2], [dur * 0.8, 2.8]], dscale = Math.max(0.45, Math.min(1, dur / 35));
+    var DROPS = [], td = Math.max(B1, GT[0] + GULL_T + 1), DUR_F = 0.9, RAIN = [[dur * 0.42, 3.2], [dur * 0.8, 2.8]], dscale = Math.max(0.45, Math.min(1, dur / 35));
     while (td < dur - 1.8) {
       DROPS.push({ k: rng.next() < 0.62 ? 'coco' : 'star', t: td, x: LANE[0][0] + 14 + rng.next() * (LANE[0][1] - LANE[0][0] - 28), i: DROPS.length });
       td += [3.0, 2.0, 1.3][fase(td)] * dscale + rng.next() * 0.7;
@@ -208,7 +208,8 @@ FIESTA.LIVE.add('f_cava', {
       if (now < 0) return;
       var e = c.eje(p), sg = q.tm === 0 ? 1 : -1;
       q.ang = cl(q.ang - e.y * ARATE * dt, AMIN, AMAX); q.pw = cl(q.pw + e.x * sg * PRATE * dt, 0, 1);
-      if (c.tap(p, 'a') > 0 && now >= q.cd) lanzar(p, now);
+      if (c.tap(p, 'a') > 0) q.lanzaHasta = now + .09;
+      if (now <= q.lanzaHasta && now >= q.cd) { q.lanzaHasta = -1; lanzar(p, now); }
     }
     function espantar(p, now) {
       var q = P[p], g = gullActiva(q.tm, now);
@@ -230,7 +231,7 @@ FIESTA.LIVE.add('f_cava', {
     }
     function atrapa(p, fl, cx, b, tAt, now) {                                                       // el receptor p atrapó fl (b = en el rebote)
       var q = P[p], val, s = 0, r = q.racha, rb = 0, rep = 0, j2, pf = 0, ll = 0;
-      if (fl.ty !== 2 && !b) for (j2 = 0; j2 < fls.length; j2++) { var pf = fls[j2]; if (pf.tm === fl.tm && pf.key === fl.key - 1 && pf.ty !== 2 && Math.abs(pf.lx - fl.lx) < 16 && fl.T - pf.T < 3.2) rep = 1; }   // mismo sitio que el tiro anterior: el lanzador no apuntó
+      if (fl.ty !== 2 && !b) for (j2 = 0; j2 < fls.length; j2++) { var anterior = fls[j2]; if (anterior.tm === fl.tm && anterior.key === fl.key - 1 && anterior.ty !== 2 && Math.abs(anterior.lx - fl.lx) < 16 && fl.T - anterior.T < 3.2) rep = 1; }   // mismo sitio que el tiro anterior: el lanzador no apuntó
       if (rep) { val = Math.max(0, VAL[fl.ty] - 1); r = 0; }
       else if (fl.ty === 2) { val = VAL[2]; r = 0; }
       else {
@@ -263,7 +264,11 @@ FIESTA.LIVE.add('f_cava', {
       if (now < 0) return;
       var e = c.eje(p);
       if (now >= q.shoo + SHOO && now >= q.stun) q.x += e.x * SPD * sandSlow(p) * pesada(q.v) * dt;
-      q.x = cl(q.x + (olaDrift(q.tm, now) + q.pushV + derivaV(q.tm, now)) * dt, lane[0], lane[1]); q.pushV *= Math.max(0, 1 - 6 * dt);
+      // Integrar el empujón con rozamiento continuo y absorberlo al topar el borde.
+      var freno = Math.exp(-6 * dt);
+      q.x = cl(q.x + (olaDrift(q.tm, now) + derivaV(q.tm, now)) * dt + q.pushV * (1 - freno) / 6, lane[0], lane[1]);
+      q.pushV *= freno;
+      if ((q.x === lane[0] && q.pushV < 0) || (q.x === lane[1] && q.pushV > 0)) q.pushV = 0;
       hist[p].push({ t: now, x: q.x }); while (hist[p].length > 150) hist[p].shift();
       if (c.tap(p, 'a') > 0) { if (gullActiva(q.tm, now)) espantar(p, now); else patear(p, now); }
       /* la pelota de los chamos: si toca mi cava, ¡pelotazo! */
@@ -467,7 +472,7 @@ FIESTA.LIVE.add('f_cava', {
       rr(x - 16, 338, 32, 8, 4, TEAM[q.tm], 2.5);
       var ty = seq[q.n % seq.length]; cubo(x + sg * (28 - rec * 14), OY + 10 - rec * 10, 1, 0.3 * sg, ty);
       if (now < q.cd && now >= 0) rr(x - 22, 392, 44 * cl((q.cd - now) / (CD[ty] + 0.01), 0, 1), 5, 2, '#fffdf2', 1.5);
-      txt(p === c.yo ? 'TÚ' : String(s.name || '').slice(0, 7), x, 402, 11, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+      txt(p === c.yo ? 'TÚ' : String(s.corto || s.name || '').slice(0, 8), x, 402, 11, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
     }
     function cavaDibujo(p, G2, now) {
       var q = P[p], x = G2.ox + q.x, s = asiento(p), V = q.v, tm = q.tm;
@@ -487,7 +492,7 @@ FIESTA.LIVE.add('f_cava', {
       ell(x - 20, y - 17, 5, 3, '#ff8aa5', 0); ell(x + 20, y - 17, 5, 3, '#ff8aa5', 0);
       if (happy) line([[x - 5, y - 17], [x, y - 12], [x + 5, y - 17]], 2.5, INK); else if (hurt) line([[x - 5, y - 11], [x, y - 16], [x + 5, y - 11]], 2.5, INK); else line([[x - 4, y - 16], [x, y - 13], [x + 4, y - 16]], 2, INK);
       txt(String(V), x, y - 138, 26, '#fffdf2', 0, false);
-      txt(p === c.yo ? 'TÚ' : String(s.name || '').slice(0, 7), x, GY + 24, 11, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+      txt(p === c.yo ? 'TÚ' : String(s.corto || s.name || '').slice(0, 8), x, GY + 24, 11, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
     }
     function gaviotaDibujo(g, G2, now) {
       var tau = now - g.tl, rc = TM[g.tm].rc, cx = G2.ox + P[rc].x, u, gx, gy, huye = g.scared ? now - g.scaredAt : -1, roba = !g.scared && tau > GULL_T ? tau - GULL_T : -1;
@@ -587,10 +592,12 @@ FIESTA.LIVE.add('f_cava', {
       }
       /* marcador de equipos (la cava de cada uno) */
       var vA = Vtm(0), vB = Vtm(1), wf = f.x1 - f.x0, fz = wf < 420 ? 13 : 17, cxm = (f.x0 + f.x1) / 2;
-      txt(TEAMN[0] + ' ' + vA, cxm - 88, 80, 17, TEAM[0], 0, false); txt(vB + ' ' + TEAMN[1], cxm + 88, 80, 17, TEAM[1], 0, false);
-      for (a = 0; a < 2; a++) { var dvv = derivaV(a, now), na = Math.abs(dvv) > 25 ? (Math.abs(dvv) > 75 ? 3 : 2) : 1; if (now >= 0 && now < dur) txt(new Array(na + 1).join(dvv >= 0 ? '›' : '‹') + ' CORRIENTE', cxm + (a ? 88 : -88), 96, 10, '#8fe0ff', 0, true); }
+      rr(cxm - 151, 67, 302, 39, 12, '#202946', 2);
+      txt(TEAMN[0] + ' ' + vA, cxm - 75, 79, 16, '#92d8ff', 0, true);
+      txt(vB + ' ' + TEAMN[1], cxm + 75, 79, 16, '#ff988a', 0, true);
+      for (a = 0; a < 2; a++) { var dvv = derivaV(a, now), na = Math.abs(dvv) > 25 ? (Math.abs(dvv) > 75 ? 3 : 2) : 1; if (now >= 0 && now < dur) txt(new Array(na + 1).join(dvv >= 0 ? '›' : '‹') + ' CORRIENTE', cxm + (a ? 75 : -75), 96, 10, '#8fe0ff', 0, true); }
       /* textos de guía */
-      if (banT > 0) txt(banner, cxm, 104, fz + Math.sin(absT * 12), banCol, 0, true);
+      if (banT > 0) txt(banner, cxm, 125, fz + Math.sin(absT * 12), banCol, 0, true);
       else if (now >= -0.4 && now < 2.6 && !c.practica) txt('¡AGARRA LAS FRÍAS QUE SE CALIENTAN!', cxm, 104, fz, '#fffdf2', 0, true);
       if (now >= 0 && now < dur && lluvia(now)) txt('¡LLUVIA DE FRÍAS! x2', cxm, 120, 14 + Math.sin(absT * 14) * 2, '#8fe0ff', 0, true);
       if (now >= 0 && now < dur) { var fz2 = fase(now); txt(fz2 === 2 ? '¡FRENESÍ!' : fz2 === 1 ? 'SE ALBOROTA' : 'CALMA', cxm, 58, 11, fz2 === 2 ? '#ff5c5c' : fz2 === 1 ? '#ffd23f' : '#fffdf2', 0, true); }
@@ -640,6 +647,17 @@ FIESTA.LIVE.add('f_cava', {
     function cava3D(tm) {                                       // la cava de anime: cuerpo del color del equipo, borde blanco, tapa abierta, cara, y lo que lleva dentro asomándose
       var T = THREE, M = V3.malla, g3 = new T.Group(), k;
       var cu = M(new T.BoxGeometry(2.8, 1.1, 1.6), TEAM[tm], { g: .03, recibe: true }); cu.position.y = .7; g3.add(cu);
+      V3.detalle(g3, 'Herrajes de la cava', function (d) {
+        d.caja(0xf3edda,0,.19,0,2.88,.12,1.67);
+        for(var s=-1;s<=1;s+=2) {
+          d.caja(0x273350,s*.99,1.1,.84,.27,.37,.09);
+          d.caja(0xc8e3f2,s*.99,1.12,.91,.16,.22,.06);
+          d.caja(0xffca39,s*.99,1.16,.95,.1,.055,.025);
+          d.caja(0xe6f4f4,s*1.46,.85,0,.2,.24,.92);
+          d.caja(0x28365b,s*1.56,.86,0,.08,.14,.61);
+          d.oval(0xffffff,s*1.28,.66,.81,.065,.71,.05);
+        }
+      });
       var bo = M(new T.BoxGeometry(2.95, .22, 1.72), '#fffdf2', { g: .04 }); bo.position.y = 1.3; g3.add(bo);
       var bisagra = new T.Group(); bisagra.position.set(0, 1.4, -.86); bisagra.rotation.x = -1.95; g3.add(bisagra);
       var tapa = M(new T.BoxGeometry(2.95, .18, 1.7), '#fffdf2', { g: .04 }); tapa.position.set(0, 0, .85); bisagra.add(tapa);
@@ -687,7 +705,7 @@ FIESTA.LIVE.add('f_cava', {
     }
     function montar3D() {
       var T = THREE, pl = PAL3[lv], k, tm;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 70, 230], fov: 32 });
+      var esc = V3.escena({ juego: 'cava', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 70, 230], fov: 32 });
       if (!esc) return null;
       esc.luces.hemi.color.set(pl.hemi[0]); esc.luces.hemi.groundColor.set(pl.hemi[1]); esc.luces.hemi.intensity = pl.hemi[2];
       esc.luces.sol.color.set(pl.sol[0]); esc.luces.sol.intensity = pl.sol[1];
@@ -747,6 +765,18 @@ FIESTA.LIVE.add('f_cava', {
       var kio = new T.Group(); kio.position.set(0, 0, -9.5); S3.add(kio);
       var kc = M(new T.BoxGeometry(5, 2.4, 2.6), '#3fd0a0', { recibe: true, g: .02 }); kc.position.y = 1.2; kio.add(kc);
       var mo = M(new T.BoxGeometry(5.2, .25, 1), '#c98a4a', { g: .03 }); mo.position.set(0, 1.25, 1.6); kio.add(mo);
+      V3.detalle(kio, 'Puesto de empanadas y papelón', function (d) {
+        for(var i=-4;i<=4;i++){
+          d.caja(i%2?0xffead5:0xed4947,i*.54,2.53,1.66,.541,.12,1.14,0,0,.13);
+          d.oval(i%2?0xffead5:0xed4947,i*.54,2.41,2.21,.53,.36,.12);
+        }
+        d.caja(0xfff0cc,-.71,1.426,1.82,1.82,.12,.59);
+        for(i=0;i<4;i++) d.oval(0xf7a32b,-1.34+.42*i,1.58,1.82,.37,.31,.47,0,.2);
+        for(i=0;i<3;i++) {
+          d.tubo(i%2?0xffce34:0x0d7386,.69+i*.41,1.61,1.88,.27,.46);
+          d.tubo(0xfff2d4,.69+i*.41,1.84,1.88,.31,.05);
+        }
+      });
       var te2 = M(new T.ConeGeometry(4.4, 1.8, 4), '#d9b25a', { g: .02 }); te2.rotation.y = Math.PI / 4; te2.scale.set(1, 1, .7); te2.position.y = 3.3; kio.add(te2);
       for (k = 0; k < 4; k++) { var pa2 = M(new T.CylinderGeometry(.09, .09, 2.6, 6), '#8a5a30'); pa2.position.set(k < 2 ? -2.4 : 2.4, 1.3, k % 2 ? 1.9 : -1.2); kio.add(pa2); }
       var letrero = V3.texturaCanvas(256, 64, function (x, w, h) {
@@ -805,7 +835,7 @@ FIESTA.LIVE.add('f_cava', {
         var mn = [item3D(0), item3D(1), item3D(2)]; for (k = 0; k < 3; k++) { mn[k].visible = false; S3.add(mn[k]); } manos.push(mn);
       }
       for (k = 0; k < n; k++) {
-        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35 }), esL = TM[tmOf[k]].th === k;
+        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35, asiento: k, fijo: 1 }), esL = TM[tmOf[k]].th === k;
         S3.add(pj.g);
         var aro = new T.Mesh(new T.RingGeometry(.75, .95, 20), new T.MeshBasicMaterial({ color: new T.Color(TEAM[tmOf[k]]), transparent: true, opacity: .9 }));
         aro.rotation.x = -Math.PI / 2; S3.add(aro);
@@ -1116,7 +1146,7 @@ FIESTA.LIVE.add('f_cava', {
       /* nombres, cuánto lleva cada cava y la recarga del lanzador */
       for (k = 0; k < n; k++) {
         var s3 = v3.pjs[k], pt = s3.esL ? E.proyectar(s3.x, TWH - .9, 1.3) : E.proyectar(s3.x, 0, ZT[tmOf[k]] + 1.3);
-        txt(k === c.yo ? 'TÚ' : String(asiento(k).name || '').slice(0, 7), pt.x, pt.y, 12, k === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+        v3.esc.etiqueta(pt, String(asiento(k).corto || asiento(k).name || '').slice(0, 8), k === c.yo);
         if (s3.esL) { var q = P[k], ty = seq[q.n % seq.length]; if (now < q.cd && now >= 0) rr(pt.x - 22, pt.y + 10, 44 * cl((q.cd - now) / (CD[ty] + 0.01), 0, 1), 5, 2, '#fffdf2', 1.5); }
       }
       for (tm = 0; tm < 2; tm++) {
@@ -1209,6 +1239,13 @@ FIESTA.LIVE.add('f_cava', {
         }
       },
       alRemoto: function (p, o) { if (o && TM[P[p].tm].rc === p && TM[P[p].tm].th !== p && o.z > P[p].z) { P[p].v = o.v; P[p].z = o.z; } },
+      estadoA: function (p) {
+        var t = c.ahora();
+        var q = P[p];
+        if (q.rol === 0) return { texto: 'LANZAR', seg: q.cd - t, total: Math.max(.1, q.cd - q.thr) };
+        if (gullActiva(q.tm, t)) return { texto: '¡FUERA!' };
+        return { texto: pelotaCerca(q, t, PERILLA.CW + 8) ? '¡PATEA!' : 'ATRAPAR', seg: q.shoo + SHOO - t, total: SHOO };
+      },
       scores: function () {
         var out = [], p;
         for (p = 0; p < n; p++) { var V = Vtm(P[p].tm), mitad = Math.floor(V / 2); out.push(TM[P[p].tm].th === p && TM[P[p].tm].rc !== p ? mitad : TM[P[p].tm].th === p ? V : V - mitad); }

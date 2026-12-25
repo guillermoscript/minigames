@@ -368,7 +368,15 @@ function wash(x,y,w,h,c1,c2,o=0){const S=STY[style];
   if(style==='vitral'){const jc=vitMap(c1);ctx.fillStyle=jc;ctx.fillRect(x,y,w,h);ctx.strokeStyle='#141018';ctx.lineWidth=5;for(let gx=x;gx<=x+w;gx+=100){ctx.beginPath();ctx.moveTo(gx,y);ctx.lineTo(gx,y+h);ctx.stroke();}for(let gy=y;gy<=y+h;gy+=90){ctx.beginPath();ctx.moveTo(x,gy);ctx.lineTo(x+w,gy);ctx.stroke();}return;}
   if(S.grad){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,S.col(c1));g.addColorStop(1,S.col(c2||c1));ctx.fillStyle=g;ctx.fillRect(x,y,w,h);}
   else paint(rrP(x,y,w,h,0),c1,o);}
+// Sobre una escena 3D (FIESTA.V3.encima) el fondo cambia todo el tiempo: el texto claro lleva siempre borde oscuro, aunque se pida `plain`.
+const claro=c=>{if(c[0]!=='#')return false;const h=c.length<7?c.replace(/[^#]/g,'$&$&'):c,n=parseInt(h.slice(1,7),16);return (n>>16)*.3+(n>>8&255)*.59+(n&255)*.11>118;};
+// Los letreros de los juegos hablan de los botones A y B. Con teclado (FIESTA.V3.teclas) A es ESPACIO y B es SHIFT, y la tecla A mueve a la izquierda: se traduce.
+const conTecla=s=>typeof FIESTA!=='undefined'&&FIESTA.V3&&(FIESTA.V3.encima||FIESTA.V3.activo)&&FIESTA.V3.teclas&&typeof s==='string'&&s.length>1?
+  s.replace(/(^|[\s·(¡])([AB])(?=\s?[=:)]|\s(?:lanza|lo echa|LO ECHA|borra|BORRA|pegado|¡))/g,(m,a,b)=>a+(b==='A'?'ESPACIO':'SHIFT')).replace(/((?:mant[eé]n|toca|pulsa|suelta|dale|con)\s)([AB])(?![\wÁÉÍÓÚáéíóú])/gi,(m,a,b)=>b==='A'?a+'ESPACIO':b==='B'?a+'SHIFT':m):s;
 function txt(s,x,y,size,fill='#fff',rot=0,plain=false){
+  s=conTecla(s);
+  const en3d=typeof FIESTA!=='undefined'&&FIESTA.V3&&FIESTA.V3.encima&&claro(fill);
+  if(en3d&&size<12)size=12;
   ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.font=fnt(size);ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
   const f=STY[style].col(fill);
   if(style==='splat'){const col=neonMap(fill===INK?'#1a0a30':fill);if(!plain){ctx.fillStyle=SPL_ALT[col]||'#00d8ff';ctx.fillText(s,4,5);ctx.lineWidth=size*.26;ctx.strokeStyle='#0a0418';ctx.strokeText(s,0,0);}ctx.fillStyle=col;ctx.fillText(s,0,0);}
@@ -387,9 +395,9 @@ function txt(s,x,y,size,fill='#fff',rot=0,plain=false){
   else if(style==='acuarela'){ctx.fillStyle=fill==='#fff'||fill==='#ffffff'?'#f2f2f2':fill;if(!plain){ctx.lineWidth=size*.14;ctx.strokeStyle='#4a4560';ctx.strokeText(s,0,0);}ctx.globalAlpha=.92;ctx.fillText(s,0,0);}
   else if(style==='garabato'){const j=Math.floor(now*12);ctx.translate((hash(7,j,3)-.5)*2.5,(hash(7,j,4)-.5)*2.5);if(!plain){ctx.lineWidth=size*.17;ctx.strokeStyle='#1b1630';ctx.strokeText(s,0,0);}ctx.fillStyle=f;ctx.fillText(s,0,0);}
   else if(style==='recorte'){if(!plain){ctx.fillStyle='rgba(40,25,10,.3)';ctx.fillText(s,3,5);ctx.lineWidth=size*.24;ctx.strokeStyle='#fffaf0';ctx.strokeText(s,0,0);}ctx.fillStyle=f;ctx.fillText(s,0,0);}
-  else{if(!plain){ctx.lineWidth=size*.2;ctx.strokeStyle=INK;ctx.strokeText(s,0,0);}ctx.fillStyle=f;ctx.fillText(s,0,0);}
+  else{if(!plain||en3d){ctx.lineWidth=en3d?Math.max(3.5,size*.28):size*.2;ctx.strokeStyle=INK;ctx.strokeText(s,0,0);}ctx.fillStyle=f;ctx.fillText(s,0,0);}
   ctx.restore();}
-const tw=(s,size)=>{ctx.font=fnt(size);return ctx.measureText(s).width;};
+const tw=(s,size)=>{s=conTecla(s);ctx.font=fnt(size);return ctx.measureText(s).width;};
 function bubble(x,y,s,size,tx,ty,col='#fff'){const w=tw(s,size)+40,h=size+30;
   poly([[x-12,y+h/2-4],[x+12,y+h/2-4],[tx,ty]],col,3.5);rr(x-w/2,y-h/2,w,h,16,col,3.5);rr(x-12,y+h/2-9,24,8,0,col,0);txt(s,x,y+1,size,INK,0,true);}
 
@@ -1282,7 +1290,9 @@ function hud(){
 }
 let last=performance.now(),lastPaint=-9;
 function postSNES(){const v3=!!(window.FIESTA&&FIESTA.V3&&FIESTA.V3.cuadro(OUTX));   // fiesta-3d.js: hubo escena 3D este cuadro -> va debajo; s2 encima sin trama y con su transparencia
-  if(v3||window.FIESTA&&FIESTA.PX&&FIESTA.PX.puro){sceneTransform(OUTX,OUTX.canvas.width/GAME_VIEW.width,1);OUTX.imageSmoothingEnabled=false;OUTX.drawImage(s2,gameLeft(),0,GAME_VIEW.width,H);return;}   // ?pixel=1: la paleta del tablero de Margarita va tal cual, sin trama ni cuantizar
+  const tarjeta=window.FIESTA&&FIESTA.tarjetaSinTrama;
+  if(tarjeta) FIESTA.tarjetaSinTrama=false;
+  if(v3||tarjeta||window.FIESTA&&FIESTA.PX&&FIESTA.PX.puro){sceneTransform(OUTX,OUTX.canvas.width/GAME_VIEW.width,1);OUTX.imageSmoothingEnabled=false;OUTX.drawImage(s2,gameLeft(),0,GAME_VIEW.width,H);return;}   // ?pixel=1: la paleta del tablero de Margarita va tal cual, sin trama ni cuantizar
   const id=s2ctx.getImageData(0,0,S2W,S2H),d=id.data,B=[0,2,3,1];const L=[6,7,5];
   for(let y=0;y<S2H;y++)for(let x=0;x<S2W;x++){const i=(y*S2W+x)*4,o=(B[(y&1)*2+(x&1)]-1.5)*7;
     for(let c=0;c<3;c++){const n=L[c]-1,v=clamp(d[i+c]+o,0,255);d[i+c]=Math.round(v/255*n)*255/n;}d[i+3]=255;}

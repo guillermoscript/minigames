@@ -11,7 +11,7 @@
 //                                 sentado_celebra sentado_miedo sentado_aburrido sentado_enojado aturdido cubrirse
 //                                 + NUEVAS: retroceder carretilla carga_tiro halar_fuerte gatear remar pescar borde pared tambalear grupo_salta salsa robot twist brincos
 //                                 (lista y una línea por cada una: V3.PJ.DESC; las nuevas: V3.PJ.NUEVOS)
-//                                 op = {vel: 0..1} (cadencia y amplitud sin velocidad real), {idle: false} apaga las esperas con variantes al azar
+//                                 op = {vel: 0..1} (cadencia y amplitud sin velocidad real), {idle: false} apaga las esperas con variantes al azar, {vida: false} desactiva miradas y tics espontáneos
 //   pj.uno(nombre)                gesto de una vez, vuelve solo a la pose en bucle (64): saltar lanzar golpe caer festejo pegar esquivar susto tropezar + lanzar_arriba/abajo/lado empujon patear
 //                                 cabecear atrapar esquivar_izq/der/abajo/salto cubrir si no encoger facepalm sorpresa saludo aplauso reverencia senal pulgar guino eureka duda risa grito puno
 //                                 chocala derrapar giro bostezo reloj estirarse rascarse miradas caer_atras caer_adelante resbalon
@@ -206,16 +206,18 @@ function crear(ch, op) {
     notas: glifo((gr) => { for (let i = 0; i < 2; i++) { const z = new T.Group(); const b = FXm(esfera(.035, 6, 4), '#fff07a', '#ffb800'); b.scale.set(1.2, .8, .8); const r = FXm(caja(.012, .13, .012), '#fff07a', '#ffb800'); r.position.set(.035, .06, 0); z.add(b, r); z.userData.i = i; gr.add(z); } })
   };
   const RC = .5;
-  const craneo = M(esfera(RC, 14, 11), L.piel, { g: .03 }); craneo.scale.set(1.04, .96, .94); cab.add(craneo);
+  const craneo = M(esfera(RC, 24, 18), L.piel, { g: .03 }); craneo.scale.set(1.04, .96, .94); cab.add(craneo);
   for (const sx of [-1, 1]) { const o = M(esfera(.1, 6, 5), L.piel, { g: .06 }); o.position.set(sx * RC * 1.0, -.04, -.02); o.scale.set(.5, 1, .8); cab.add(o); }
   // cara: ojos (blanco + pupila + brillo), párpados, cejas, boca de varias formas, nariz, cachetes
   const cara = new T.Group(); cab.add(cara);
   const ZF = RC * .92, K = L.ojos || 1;
   const ojos = [-1, 1].map((sx) => {
     const o = new T.Group(); o.position.set(sx * .18, .03, ZF - .02); o.rotation.y = sx * .32; cara.add(o);
-    const bl = D(esfera(.105 * K, 10, 8), '#fffdf2'); bl.scale.set(.85, 1.15, .35); o.add(bl);
-    const pu = D(esfera(.07 * K, 8, 6), '#14101c'); pu.scale.set(.85, 1.05, .35); pu.position.z = .03; o.add(pu);
-    const br = new T.Mesh(esfera(.024, 6, 4), new T.MeshBasicMaterial({ color: 0xffffff })); br.position.set(.025, .035, .055); o.add(br);
+    const bl = D(esfera(.115 * K, 14, 10), '#fffdf2'); bl.scale.set(.85, 1.15, .35); o.add(bl);
+    const pu = D(esfera(.078 * K, 14, 10), '#372338'); pu.scale.set(.85, 1.05, .35); pu.position.z = .03; o.add(pu);
+    const iris = D(esfera(.061 * K, 10, 8), '#100e20'); iris.position.set(0,.009,.038); pu.add(iris);
+    const luz = D(esfera(.014 * K, 6, 4), '#a5e9ff'); luz.position.set(-.023,-.03,.099); pu.add(luz);
+    const br = new T.Mesh(esfera(.026, 8, 6), new T.MeshBasicMaterial({ color: 0xffffff })); br.position.set(.025, .035, .067); o.add(br);
     const par = D(esfera(.11 * K, 10, 6, ), L.piel); par.scale.set(.9, 1.2, .42); par.position.z = .005; par.visible = false; o.add(par);
     const feliz = D(toro(.06, .016, 4, 10, Math.PI), '#14101c'); feliz.position.z = .04; feliz.visible = false; o.add(feliz);
     if (ad.pestanas) { const pe = D(caja(.05, .015, .01), '#14101c'); pe.position.set(sx * .08, .1, .02); pe.rotation.z = sx * -.5; o.add(pe); }
@@ -247,14 +249,21 @@ function crear(ch, op) {
   // pelo (los mechones, flequillo, moño y rolos cuelgan de pivotes que se mecen por resortes; el casquete queda fijo)
   const pelG = new T.Group(); cab.add(pelG); const colaG = new T.Group(); colaG.position.set(0, .38, -.3); cab.add(colaG);
   const PC = L.peloC;
+  const reflejo = '#' + new T.Color(PC).lerp(new T.Color('#ffd7b2'), .115).getHexString();
   const casquete = (k, arc, rot) => { const c = M(geo('casq' + k, () => new T.SphereGeometry(RC * 1.06, 14, 8, 0, TAU, 0, Math.PI * arc)), PC, { g: .03 }); c.rotation.x = rot; c.scale.set(1.04, .98, .96); cab.add(c); return c; };
   if (L.pelo === 'rizos') {
     casquete('r', .5, -.28);
-    for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; const m = M(esfera(.17, 6, 5), PC, { g: .04 }); m.position.set(Math.cos(a) * .42, (ad.gorra ? .12 : .3) + (i % 3) * .05, Math.sin(a) * .38 - .1); pelG.add(m); }
-    if (!ad.gorra && !ad.casco) for (let i = 0; i < 5; i++) { const m = M(esfera(.2, 6, 5), PC, { g: .04 }); m.position.set(-.28 + i * .14, .5, .05 - (i % 2) * .18); pelG.add(m); }   // con gorra solo asoman los de los lados
+    for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; const m = M(esfera(.17, 10, 8), i%3 ? PC : reflejo, { g: .04 }); m.position.set(Math.cos(a) * .42, (ad.gorra ? .12 : .3) + (i % 3) * .05, Math.sin(a) * .38 - .1); pelG.add(m); }
+    if (!ad.gorra && !ad.casco) for (let i = 0; i < 5; i++) { const m = M(esfera(.2, 10, 8), i%2 ? PC : reflejo, { g: .04 }); m.position.set(-.28 + i * .14, .5, .05 - (i % 2) * .18); pelG.add(m); }   // con gorra solo asoman los de los lados
   } else if (L.pelo === 'mono') {
     casquete('m', .52, -.32);
-    const mo = M(esfera(.22, 8, 6), PC, { g: .04 }); mo.position.set(0, .04, -.06); colaG.add(mo);
+    const mo = M(esfera(.22, 12, 9), PC, { g: .04 }); mo.position.set(0, .04, -.06); colaG.add(mo);
+    for(let i=0;i<5;i++) {
+      const a=i*TAU/5, r=D(esfera(.126,9,7),i%2?PC:reflejo);
+      r.position.set(.126*Math.cos(a),.04+.126*Math.sin(a),-.096);
+      r.scale.z=1.38;
+      colaG.add(r);
+    }
     const li = D(toro(.12, .03, 4, 10), '#ff5c8a'); li.position.set(0, -.02, .02); li.rotation.x = .9; colaG.add(li);
   } else if (L.pelo === 'rolos') {
     casquete('o', .5, -.25);
@@ -791,7 +800,16 @@ function crear(ch, op) {
     if (GAIT[a] && b === 'quieto') return .24;                            // parar: se asienta
     return .18;
   }
+  let caida = 0, apoyo = 0, apoyoT = 1, festejoT = 0;
   function mezclar(nombre) { if (nombre === animN) return;
+    if (nombre === 'celebrar') festejoT = 0;
+    if (animN === 'aire') {
+      if ((nombre === 'quieto' || GAIT[nombre]) && caida > 1) {
+        apoyo = cl(caida / 9, .18, 1);
+        apoyoT = 0;
+      }
+      caida = 0;
+    }
     if (animN === 'correr' || animN === 'caminar' || animN === 'asustado') { if (!GAIT[nombre]) { frenoA = (animN === 'caminar' ? .45 : 1) * Math.max(sv, cl(spd / 6, 0, 1)) * (.75 + .25 * PS.peso); frenoT = 0; }   // al frenar el cuerpo se pasa de largo, derrapa y rebota (más el que pesa)
       else if (animN === 'correr' && nombre === 'caminar') { frenoA = .36 * Math.max(sv, cl(spd / 6, 0, 1)) * (.75 + .25 * PS.peso); frenoT = 0; } }
     if (GAIT[nombre] && nombre !== 'retroceder' && (!GAIT[animN] || (animN === 'caminar' && nombre === 'correr'))) { arrA = (nombre === 'correr' ? 1 : nombre === 'asustado' ? 1.1 : nombre === 'caminar' ? .6 : .3) * (animN === 'caminar' ? .6 : 1) * (.6 + .4 * PS.peso); arrT = 0; }   // arrancar: se echa un poco atrás, se agacha y se lanza adelante
@@ -808,7 +826,7 @@ function crear(ch, op) {
   }
   const VIDA_PESO = { quieto: 1, saludar: 1, asentir: 1, negar: 1, asombrado: 1, triste: 1 }, VIDA_OJOS = { quieto: 1, saludar: 1, asentir: 1, negar: 1, asombrado: 1, triste: 1, sentado: 1, sentado_aburrido: 1 };
   function vidaPose(p, dt) {                                                           // espera con vida: cambios de peso irregulares, ojos que se adelantan a la cabeza, tics del nervioso
-    const libre = !uno && !vol && !gYaw && !gPit;
+    const libre = animOp.vida !== false && !uno && !vol && !gYaw && !gPit;
     vida.k += ((libre && VIDA_OJOS[animN] ? 1 : 0) - vida.k) * Math.min(1, dt * 3); vida.kp = (vida.kp || 0) + ((libre && VIDA_PESO[animN] ? 1 : 0) - (vida.kp || 0)) * Math.min(1, dt * 3);
     if (vida.k < .005 && vida.kp < .005) return;
     const nv = .6 + PS.nervio * .8;
@@ -817,7 +835,13 @@ function crear(ch, op) {
     const w = vida.w * vida.kp, wp = Math.max(0, w), wn = Math.max(0, -w);
     p.sx += w * .02; p.cz += w * .04; p.tz -= w * .035; p.rI += wp * .1; p.rD += wn * .1; p.mIx -= wp * .07; p.mDx -= wn * .07; p.kz -= w * .03;                  // la cadera se corre sobre el pie cargado; el otro se afloja
     vida.st -= dt;
-    if (vida.st < 0) { const grande = Math.random() < .35 + PS.nervio * .3; vida.sx1 = (Math.random() * 2 - 1) * (grande ? .95 : .4); vida.sy1 = (Math.random() * 1.2 - .7) * .5; vida.st = (1.3 + Math.random() * 3) / nv;
+    if (vida.st < 0) {
+      // Tras varias miradas cortas, explorar el lado opuesto con un giro suave.
+      const explorar = (vida.cortas || 0) >= 3;
+      const grande = Math.random() < .35 + PS.nervio * .3;
+      vida.sx1 = explorar ? (vida.sx > 0 ? -1 : 1) * (.72 + Math.random() * .2) : (Math.random() * 2 - 1) * (grande ? .95 : .4);
+      vida.cortas = Math.abs(vida.sx1 - vida.sx) > .6 ? 0 : (vida.cortas || 0) + 1;
+      vida.sy1 = (Math.random() * 1.2 - .7) * .5; vida.st = (1.3 + Math.random() * 3) / nv;
       if (Math.abs(vida.sx1 - vida.sx) > .6) { parp = Math.min(parp, .06); vida.hxT = vida.sx1 * .5; vida.hyT = -vida.sy1 * .3; vida.hd = .14 + Math.random() * .08; } else { vida.hxT = 0; vida.hyT = 0; vida.hd = .1; } }   // mirada grande: los ojos se van primero, parpadea y la cabeza los alcanza
     vida.sx += (vida.sx1 - vida.sx) * Math.min(1, dt * 30); vida.sy += (vida.sy1 - vida.sy) * Math.min(1, dt * 30);
     vida.hd -= dt; if (vida.hd <= 0) { vida.hvx = (vida.hvx || 0) + ((vida.hxT - vida.hx) * 56 - 2 * 7.5 * (vida.hvx || 0)) * dt; vida.hvy = (vida.hvy || 0) + ((vida.hyT - vida.hy) * 56 - 2 * 7.5 * (vida.hvy || 0)) * dt; }   // la cabeza sigue a los ojos con un resorte critico: arranca y frena suave
@@ -1066,6 +1090,33 @@ function crear(ch, op) {
       for (const key of KEYS) { const gd = GDL[key] ? GDD[GDL[key]] : 0, u = gd ? cl((mezcla - gd) / (1 - gd), 0, 1) : mezcla; cur[key] = de[key] + (meta[key] - de[key]) * (GDL[key] > 1 ? sobre(u) : sua(u)); }
       const p = Object.assign({}, cur);
       personalidad(p, s, ds);
+      // El arco de un salto jugable lo decide el juego. Absorber el impacto
+      // con las articulaciones, sin mover al personaje de su punto de apoyo.
+      if (animN === 'aire') caida = Math.max(caida, -vwy);
+      apoyoT += ds;
+      if (apoyoT < .34 && !vol && !uno && (animN === 'quieto' || gt)) {
+        const u = apoyoT / .34, flex = apoyo * Math.sin(Math.PI * Math.sqrt(u)) * (1-u);
+        p.mIx -= .63*flex; p.mDx -= .63*flex;
+        p.rI += 1.16*flex; p.rD += 1.16*flex;
+        p.y -= .13*flex; p.sq *= 1-.064*flex;
+        p.tx += .25*flex; p.kx -= .17*flex;
+        p.hIz -= .25*flex; p.hDz += .25*flex;
+      }
+      if (animN === 'celebrar') {
+        festejoT += ds;
+        const u = sua(festejoT/.32), lado = PS.lado;
+        // Toma impulso antes del primer salto y alterna el brazo que dirige.
+        if (u < 1) {
+          const carga = Math.sin(Math.PI*u);
+          p.y = p.y*u - .12*carga; p.sq *= 1-.08*carga;
+          p.mIx -= .65*carga; p.mDx -= .65*carga;
+          p.rI += 1.15*carga; p.rD += 1.15*carga;
+          p.tx += .24*carga;
+        }
+        const giro = Math.sin(festejoT*5.2)*lado*u;
+        p.cy += giro*.15; p.kz -= giro*.095;
+        p.cD -= Math.max(0,giro)*.64; p.cI += Math.min(0,giro)*.64;
+      }
       // gesto de una vez
       let fxG2 = null;
       if (uno) {
@@ -1128,7 +1179,7 @@ function crear(ch, op) {
       J.mI.rotation.set(p.mIx, 0, p.mIz); J.mD.rotation.set(p.mDx, 0, p.mDz); J.rI.rotation.x = p.rI; J.rD.rotation.x = p.rD;
       J.hI.rotation.set(p.hIx + SP.shI.x, p.hIy, Math.max(-1.55, p.hIz - SP.szI.x)); J.hD.rotation.set(p.hDx + SP.shD.x, p.hDy, Math.min(1.55, p.hDz + SP.szD.x));   // hombro: nunca más allá de la horizontal
       J.cI.rotation.x = Math.min(0, p.cI + SP.elI.x); J.cD.rotation.x = Math.min(0, p.cD + SP.elD.x);
-      cab.rotation.set(cl(p.kx + SP.gP.x + SP.cabX.x, -.6, .32), cl(p.ky + SP.gH.x + SP.tH.x + SP.cabY.x, -1.4, 1.4), p.kz + SP.cabZ.x);   // la barbilla no se mete en el pecho
+      cab.rotation.set(cl(p.kx - .095 + SP.gP.x + SP.cabX.x, -.6, .32), cl(p.ky + SP.gH.x + SP.tH.x + SP.cabY.x, -1.4, 1.4), p.kz + SP.cabZ.x);   // la barbilla no se mete en el pecho
       pelG.rotation.set(SP.pelX.x, 0, SP.pelZ.x); colaG.rotation.set(SP.colX.x, 0, SP.colZ.x);
       for (let i = 0; i < aretesP.length; i++) aretesP[i].rotation.set(SP.arX[i].x, 0, SP.arZ[i].x);
       propP.rotation.set(SP.proX.x, 0, SP.proZ.x);
@@ -1157,6 +1208,7 @@ function crear(ch, op) {
   Object.defineProperties(ctx, { vol: { get() { return vol; } }, rumbo: { get() { return rumboA; } }, anim: { get() { return animN; } }, uno: { get() { return uno ? unoN : ''; } }, spd: { get() { return spd; } }, vel: { get() { return { x: vwx, y: vwy, z: vwz }; } }, acel: { get() { return { x: awx, y: awy, z: awz }; } }, fase: { get() { return fase; } }, t: { get() { return t; } } });
   for (let i = 0; i < EXT.length; i++) EXT[i](pj, ctx);
   pj.update(0);
+  if (op.asiento !== undefined && V3.registrar) V3.registrar(op.asiento, pj, op);
   return pj;
 }
 

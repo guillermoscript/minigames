@@ -199,6 +199,8 @@ test('manguera lenta, tambores rápidos: la zona cambia la velocidad del dueño'
     st.gt = e.t1 + 0.2; g.update(1 / 30);
     const x0 = k === 'manguera' ? e.x - 10 : e.x - 10, y0 = k === 'manguera' ? 135 : e.y;
     g.alHum(0, { x: x0, y: y0, st: 0, sc: 0 }); st.axes[0] = { x: 1, y: 0 };
+    /* el cuerpo tiene inercia: se le deja tomar velocidad (0,4 s) y se mide un paso ya lanzado, de vuelta en la misma zona */
+    for (let i = 0; i < 12; i++) { st.gt += 1 / 30; g.update(1 / 30); g.alHum(0, { x: x0, y: y0, st: 0, sc: 0 }); }
     st.gt += 1 / 30; g.update(1 / 30); const dx = g.vista().x[0] - x0;
     const base = 165 * [1, 1.07, 1.16][g.vista().fase] / 30 * (g.vista().bombs.some((b) => b.holder === 0 && !b.done && b.ini) ? 182 / 165 : 1);
     if (k === 'manguera') assert.ok(dx < base * 0.6, 'manguera ' + dx + ' vs ' + base); else assert.ok(dx > base * 1.2, 'tambores ' + dx + ' vs ' + base);
@@ -217,4 +219,19 @@ test('embiste (A): arranque corto con espera; los toques de la cuenta no se acum
   // las CPU también embisten
   const s2 = mkCtx({ n: 4, seed: 11, lv: 2, skill: 0.8 }); jugar(s2, ['cpu', 'cpu', 'cpu', 'cpu'], 40);
   assert.ok(s2.g.vista().dash.some((d) => d.cd > 0), 'alguna CPU embistió');
+});
+
+test('embiste conserva un toque 80 ms antes de recargar sin gastar dos veces', () => {
+  const st = mkCtx();
+  st.gt = 1;
+  st.taps[0] = 1;
+  st.g.update(1 / 30);
+  const cd = st.g.vista().dash[0].cd;
+  st.gt = cd - .08;
+  st.taps[0] = 1;
+  st.g.update(1 / 30);
+  assert.equal(st.g.vista().dash[0].cd, cd);
+  st.gt = cd + .01;
+  st.g.update(1 / 30);
+  assert.ok(st.g.vista().dash[0].cd > cd);
 });

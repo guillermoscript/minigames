@@ -149,9 +149,10 @@ FIESTA.LIVE.add('f_abuela', {
         return;
       }
       var a = c.tap(p, 'a'), b = c.tap(p, 'b'), ey = c.eje(p).y;
-      if (ey < -0.5 && q.ey >= -0.5) a++;             // flecha arriba / abajo del teclado = A / B
-      if (ey > 0.5 && q.ey <= 0.5) b++;
-      q.ey = ey;
+      // El stick debe volver al centro antes de repetir. Al pasar al lado contrario sí cuenta.
+      if (ey < -0.5 && q.ey !== -1) a = Math.max(a, 1);             // flecha arriba / abajo del teclado = A / B
+      if (ey > 0.5 && q.ey !== 1) b = Math.max(b, 1);
+      if (Math.abs(ey) < .27) q.ey = 0; else if (Math.abs(ey) > .5) q.ey = ey < 0 ? -1 : 1;
       if (!q.own) {                                   // empiezo o heredo (juez que toma una CPU): la ronda en curso no me la cobran
         q.own = true; q.rs = ronda(gt) + 1; q.cur = -1; q.prog = 0; q.hecha = ronda(gt);
       }
@@ -351,7 +352,7 @@ FIESTA.LIVE.add('f_abuela', {
     }
     function montar3D() {
       var T = THREE, pl = PAL3[lv], k;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 50, 130], fov: 32 });
+      var esc = V3.escena({ juego: 'abuela', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 50, 130], fov: 32 });
       if (!esc) return null;
       esc.luces.hemi.color.set(pl.hemi[0]); esc.luces.hemi.groundColor.set(pl.hemi[1]); esc.luces.hemi.intensity = pl.hemi[2];
       esc.luces.sol.color.set(pl.sol[0]); esc.luces.sol.intensity = pl.sol[1];
@@ -368,6 +369,21 @@ FIESTA.LIVE.add('f_abuela', {
       }, [26, 18]);
       var piso = new T.Mesh(new T.PlaneGeometry(110, 76), new T.MeshToonMaterial({ map: bald, gradientMap: V3.toon('#fff').gradientMap }));
       piso.rotation.x = -Math.PI / 2; piso.receiveShadow = true; S3.add(piso);
+      V3.detalle(S3, 'Mosaico de la galería', function (d) {
+        for (var lado=-1;lado<=1;lado+=2) {
+          d.caja(0x22666c,0,.009,lado*3.47,18,.018,.48);
+          for(var i=-12;i<=12;i++) {
+            var x=i*.71;
+            d.caja(0xffdf9f,x,.022,lado*3.47,.31,.012,.31,0,.785);
+            d.caja(0xd05d39,x,.031,lado*3.47,.15,.01,.15,0,.785);
+          }
+          for(i=0;i<8;i++) {
+            var a=i*Math.PI/4;
+            d.oval(0xffe6b2,lado*7.24+.52*Math.cos(a),.017,.52*Math.sin(a),.79,.019,.32,0,-a);
+          }
+          d.tubo(0x34716c,lado*7.24,.018,0,.59,.024);
+        }
+      });
       /* la casa: pared del fondo con zócalo azul, puerta, ventanas con reja, corredor con columnas y techo de tejas */
       var pared = M(new T.BoxGeometry(34, 7, .5), pl.pared, { recibe: true, g: .012 }); pared.position.set(0, 3.5, -10); S3.add(pared);
       var zoc = M(new T.BoxGeometry(34.05, 1.2, .55), pl.zoc, { borde: false, recibe: true }); zoc.position.set(0, .6, -10); S3.add(zoc);
@@ -397,6 +413,15 @@ FIESTA.LIVE.add('f_abuela', {
       var hamaca = new T.Group(); hamaca.position.set(6.25, ABZ + 3.4, -7); S3.add(hamaca);
       var tela = M(new T.TorusGeometry(1.9, .22, 4, 14, Math.PI), '#ff5c8a', { g: .04 }); tela.rotation.z = Math.PI; tela.scale.set(1, .55, 3.2); hamaca.add(tela);
       var tela2 = M(new T.TorusGeometry(1.9, .225, 4, 14, Math.PI), '#ffd23f', { borde: false }); tela2.rotation.z = Math.PI; tela2.scale.set(1, .55, 1.2); hamaca.add(tela2);
+      V3.detalle(hamaca, 'Chinchorro de la abuela', function (d) {
+        for (var i=-9;i<=9;i++) {
+          var a=i*.152, x=1.92*Math.sin(a), y=-1.05*Math.cos(a);
+          var c=i%2 ? 0xffc635 : 0x11a697;
+          d.tubo(0xffe6c6,x,y-.26,.43,.037,.34);
+          d.oval(c,x,y-.45,.43,.14,.23,.14);
+          d.oval(0xffe6c6,x,y-.14,.54,.16,.13,.14);
+        }
+      });
       /* la jaula del loro colgada de la viga (el loro se balancea) */
       var jaula = new T.Group(); jaula.position.set(-2.3, ABZ + 4.2, -7.3); S3.add(jaula);
       var jb = M(new T.CylinderGeometry(.55, .55, .1, 10), '#d9a520', { g: .06 }); jb.position.y = -.6; jaula.add(jb);
@@ -459,7 +484,7 @@ FIESTA.LIVE.add('f_abuela', {
       /* los jugadores en fila, de frente */
       var pjs = [];
       for (k = 0; k < n; k++) {
-        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35 }), x3 = jx(k);
+        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35, asiento: k }), x3 = jx(k);
         pj.g.position.set(x3, 0, JZ); S3.add(pj.g);
         var cs = cosas(T, M); pj.mano('der').add(cs.ar); pj.mano('der').add(cs.ch);
         var aro = new T.Mesh(new T.RingGeometry(.75, .95, 20), new T.MeshBasicMaterial({ color: s2.color && s2.color !== '#fff' ? s2.color : CONF3[k % CONF3.length], transparent: true, opacity: .85 }));
@@ -615,7 +640,7 @@ FIESTA.LIVE.add('f_abuela', {
       v3.esc.render(dt);
       for (p = 0; p < n; p++) {
         var s3 = v3.pjs[p];
-        if (!P[p].st) { var pt = v3.esc.proyectar(s3.x, 0, s3.z + 1.1); txt(p === c.yo ? 'TÚ' : String(asiento(p).name || '').slice(0, 7), pt.x, pt.y, 12, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true); }
+        if (!P[p].st) { var pt = v3.esc.proyectar(s3.x, 0, s3.z + 1.1); v3.esc.etiqueta(pt, String(asiento(p).corto || asiento(p).name || '').slice(0, 8), p === c.yo); }
         var edad = absT - s3.msgT;
         if (s3.msg && edad < 1.1) { var pm = v3.esc.proyectar(s3.x, 3.9 + Math.min(edad, .4) * 1.2, s3.z); txt(s3.msg, pm.x, Math.max(176, pm.y), 16, s3.msgC, 0, true); }
       }
@@ -651,6 +676,14 @@ FIESTA.LIVE.add('f_abuela', {
           } else if (!ok) pl.q.push([R.T + react, r.next() < 0.5 ? 'a' : 'b']);                       // cae en la trampa
         }
         while (pl.q.length && gt >= pl.q[0][0]) api.press(pl.q.shift()[1]);
+      },
+      estadoA: function (p) {
+        var t = c.ahora();
+        var q = P[p], r = rondas[q.cur];
+        if (q.st) return { texto: 'FUERA' };
+        if (!r || t > r.D + GRACIA) return { texto: 'ESPERA' };
+        if (q.hecha === q.cur) return { texto: '¡BIEN!' };
+        return { texto: q.prog ? 'SIGUE' : 'ARRIBA' };
       },
       scores: function () {
         var out = [], p;

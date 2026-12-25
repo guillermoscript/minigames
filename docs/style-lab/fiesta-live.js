@@ -246,9 +246,26 @@ function create(opts) {
     return {
       press: function (b) { var I = aiIn[p]; if (b === 'b') I.tb++; else I.ta++; },
       hold: function (b, v) { var I = aiIn[p]; if (b === 'b') I.b = !!v; else I.a = !!v; },
-      eje: function (x, y) { aiIn[p].x = clamp(x, -1, 1); aiIn[p].y = clamp(y, -1, 1); }
+      eje: function (x, y) { var I = aiIn[p]; I.x = I.qx = clamp(x, -1, 1); I.y = I.qy = clamp(y, -1, 1); }
     };
   }
+  // Una CPU decide en saltos (8 direcciones, cada 100-300 ms); un pulgar no. La palanca de la CPU gira hacia lo que ella pidió a la velocidad de una
+  // mano (de un extremo al otro en ~0,14 s). Frenar es inmediato, y si en ese instante pulsó un botón la dirección sale exacta (es la puntería).
+  // Los juegos donde el eje es puntería fina o una cuenta de un solo eje se quedan con el valor directo.
+  var EJE_CRUDO = { f_bolas: 1, f_cava: 1, f_guaya: 1, f_hallacas: 1, f_tequeno: 1, f_perro: 1, f_mudanza: 1, f_cerro: 1, f_patilla: 1,
+    f_bombita: 1, f_chancla: 1, f_cotufas: 1, f_bono: 1, f_silbon: 1, f_alcabala: 1, f_bombillo: 1 };       // la segunda línea: el cuerpo ya tiene inercia propia (igual para la gente y las CPU)
+  function correrCpu(p, dt) {
+    var I = aiIn[p], ta = I.ta, tb = I.tb;
+    g.ai(p, dt, apiDe(p));
+    if (EJE_CRUDO[spec.g] || I.qx === undefined) return;
+    var dx = I.qx - (I.sx || 0), dy = I.qy - (I.sy || 0), d = Math.sqrt(dx * dx + dy * dy), paso = 14 * dt;
+    if (I.ta !== ta || I.tb !== tb || (I.qx === 0 && I.qy === 0) || d <= paso) { I.sx = I.qx; I.sy = I.qy; }
+    else { I.sx = (I.sx || 0) + dx / d * paso; I.sy = (I.sy || 0) + dy / d * paso; }
+    I.x = I.sx; I.y = I.sy;
+  }
+  // Carácter de cada personaje: cuánto se lanza al ataque. 1 = neutro. No cambia la habilidad ni la reacción (eso es c.skill), solo el estilo.
+  var CARACTER = { tio: 1.5, cobrador: 1.35, pana: 1.2, prima: 1.1, portu: .9, abuela: .8, mama: .65 };
+  function pers(p) { var s = c.seats[p]; return (s && CARACTER[s.ch]) || 1; }
 
   /* ── red ── */
   function rawSend(t, d, latest) {
@@ -567,7 +584,7 @@ function create(opts) {
     },
     ahora: function () { return gt(); },
     rng: rngMain, rngFor: function (tag) { return rngFrom(spec.seed, tag); }, fx: fxRand,
-    held: held, tap: tap, eje: eje, cpu: cpuAhora, skill: skill,
+    held: held, tap: tap, eje: eje, cpu: cpuAhora, skill: skill, pers: pers,
     juez: esJuez, send: cSend, on: cOn, ev: evSend, claim: claim, mio: mio, remoto: remoto,
     out: function (p, kk) { evSend('out', { kk: kk === undefined ? tickDe(gt()) : Math.max(0, Math.round(kk)) }, p === undefined ? yo : p); },
     util: { suave: suave, clamp: clamp, pj: pj, tick: tickDe }
@@ -578,7 +595,9 @@ function create(opts) {
     c.seats.length = 0;
     for (var j = 0; j < n; j++) {
       var pl = players.filter(function (x) { return x.id === as[j]; })[0] || {}, q = ((b && b.pj) || {})[as[j]] || {};
-      c.seats.push({ id: as[j], name: pl.name || as[j], ch: q.ch || pl.ch || null, color: pl.color || null, cpu: cpuAhora[j], human: !cpuOrig[j], team: eqs[j], rol: rolDe(j) });
+      var nm = String(pl.name || as[j]).replace(/^CPU\s*·\s*/i, '');
+      // `corto`: el nombre que cabe en una etiqueta («LA ABUELA» -> «ABUELA», no «LA ABUE»)
+      c.seats.push({ id: as[j], name: pl.name || as[j], corto: nm.length > 8 ? nm.replace(/^(la|el|los|las)\s+/i, '') : nm, ch: q.ch || pl.ch || null, color: pl.color || null, cpu: cpuAhora[j], human: !cpuOrig[j], team: eqs[j], rol: rolDe(j) });
     }
   }
   refreshSeats();
@@ -732,7 +751,7 @@ function create(opts) {
     });
     if (!S.over) {
       if (!esC) {
-        for (j = 0; j < n; j++) if (cpuAhora[j] && mio(j) && !practicaHumano(j)) g.ai(j, dt, apiDe(j));
+        for (j = 0; j < n; j++) if (cpuAhora[j] && mio(j) && !practicaHumano(j)) correrCpu(j, dt);
         g.update(dt);
         accBody += dt;
         if (accBody >= 1 / def.bodyHz) { accBody = 0; envioO(); }
@@ -745,7 +764,7 @@ function create(opts) {
           if (target - k30 > K.MAX_CATCHUP) k30 = target - K.MAX_CATCHUP;
           var guard = 0;
           while (k30 < target && guard++ < K.MAX_CATCHUP) {
-            for (j = 0; j < n; j++) if (cpuAhora[j]) g.ai(j, K.FIJO, apiDe(j));
+            for (j = 0; j < n; j++) if (cpuAhora[j]) correrCpu(j, K.FIJO);
             g.step(K.FIJO); k30++;
             if (k30 % Math.round(30 / def.snapHz) === 0) envioS();
           }

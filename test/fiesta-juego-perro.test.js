@@ -82,9 +82,9 @@ test('mundo: clientes, eventos y potes idénticos con la misma semilla (cualquie
     const a = mkCtx({ seed: 7, lv }).g.vista(), b = mkCtx({ seed: 7, lv, n: 2 }).g.vista();
     assert.equal(a.hash, b.hash); assert.deepEqual(a.clientes, b.clientes); assert.deepEqual(a.lay, b.lay); assert.deepEqual(a.ev, b.ev);
     assert.ok(a.clientes.length >= 10, 'clientes ' + a.clientes.length);
-    const LENS = [[3, 3, 4], [3, 4, 5], [4, 5, 6]][lv - 1];
+    const LENS = [[3, 3, 4, 4], [3, 4, 5, 5], [4, 5, 6, 6]][lv - 1];
     let tot = 0, prev = -1;
-    a.clientes.forEach((q) => { assert.equal(q.seq.length, q.huevo ? 3 : LENS[q.fase]); assert.equal(unico(q.seq).length, q.seq.length); assert.ok(!(q.vip && q.imp)); assert.ok(q.t > prev); prev = q.t; tot += q.val; if (q.seq2) assert.equal(q.seq2.length, q.seq.length - 1); });
+    a.clientes.forEach((q) => { assert.equal(q.seq.length, q.huevo ? 3 : Math.min(6, LENS[q.fase] + (q.crit ? (lv === 1 ? 1 : 2) : 0))); assert.equal(unico(q.seq).length, q.seq.length); assert.ok(!(q.vip && q.imp)); assert.ok(q.t > prev); prev = q.t; tot += q.val; if (q.seq2) assert.equal(q.seq2.length, q.seq.length - 1); });
     assert.ok(tot <= 940, 'total ' + tot); assert.ok(a.clientes.some((q) => q.imp) || lv > 0);
     a.ev.forEach((e) => assert.ok(e.t >= 2 && e.t < 35));
   }

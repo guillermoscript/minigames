@@ -138,7 +138,8 @@ test('el pelo y los adornos se mecen por resortes cuando el grupo se mueve y se 
   let z = 0, pico = 0; p.anim('correr', { vel: 1 });
   for (let i = 0; i < 90; i++) { z += (i < 45 ? i / 45 : 1) * 6 / 60; p.g.position.z = z; p.update(1 / 60); p.J.cab.traverse((o) => { if (o.isGroup && o !== p.J.cab) pico = Math.max(pico, Math.abs(o.rotation.x), Math.abs(o.rotation.z)); }); }
   assert.ok(pico > .04, 'algo se mece al acelerar: ' + pico);
-  p.anim('quieto', { idle: false }); for (let i = 0; i < 400; i++) p.update(1 / 60);
+  // Medir la relajación del resorte sin nuevos impulsos de la cabeza.
+  p.anim('quieto', { idle: false, vida: false }); for (let i = 0; i < 400; i++) p.update(1 / 60);
   let quietoPico = 0; p.J.cab.traverse((o) => { if (o.isGroup && o !== p.J.cab) quietoPico = Math.max(quietoPico, Math.abs(o.rotation.x), Math.abs(o.rotation.z)); });
   assert.ok(quietoPico < .02, 'se calma: ' + quietoPico);
 });

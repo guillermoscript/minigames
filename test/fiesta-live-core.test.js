@@ -65,7 +65,7 @@ LIVE.add('f_fakec', {
 });
 
 /* 2v2 · C: los taps de cada asiento suman a SU asiento; el equipo es la suma (M3-TEAMS). Con 4 asientos. */
-LIVE.add('f_cuerda', {
+LIVE.add('f_fakecuerda', {
   name: 'FAKE 2v2', modos: ['2v2'], clase: 'binary', modelo: 'C', dur: 10, botones: 1, stick: true, migra: true, limites: limites({ finTemprano: 1 }), carta,
   packN: 5, packDiscretos: [0, 1, 2, 3, 4],
   mk(c) {
@@ -341,7 +341,7 @@ test('cuenta 3-2-1 y fases', async () => {
 /* ───────────── M3-TEAMS: un 2v2 modelo C sobre la red falsa ───────────── */
 for (const delay of [50, 150, 300]) {
   test(`2v2 C (${delay} ms, 5% pérdida): mismos puestos de EQUIPO en las 4 pantallas y = a los del servidor; el juez es uno solo`, async () => {
-    const W = cluster({ game: 'f_cuerda', n: 4, humans: ['a', 'b', 'c', 'd'], tipo: '2v2', eq: [['a', 'b'], ['c', 'd']], delay, jitter: delay / 3, seed: delay + 7, dur: 10 });
+    const W = cluster({ game: 'f_fakecuerda', n: 4, humans: ['a', 'b', 'c', 'd'], tipo: '2v2', eq: [['a', 'b'], ['c', 'd']], delay, jitter: delay / 3, seed: delay + 7, dur: 10 });
     W.open(); W.bots = { a: .12, b: .12, c: .02, d: .02 };      // a+b teclean 6 veces más que c+d
     await W.run(3.5 + 10 + 4);
     const vs = ['a', 'b', 'c', 'd'].map(s => W.sess[s].verdict);
@@ -358,7 +358,7 @@ for (const delay of [50, 150, 300]) {
   });
 }
 test('2v2 C: juez muerto a mitad => migra, un solo veredicto por equipos; asiento caído de un equipo pasa a CPU de ese equipo', async () => {
-  const W = cluster({ game: 'f_cuerda', n: 4, humans: ['a', 'b', 'c', 'd'], tipo: '2v2', eq: [['a', 'b'], ['c', 'd']], seed: 31, dur: 10, eventos: [{ en: 5.5, fn: w => { w.dead.a = true; } }] });
+  const W = cluster({ game: 'f_fakecuerda', n: 4, humans: ['a', 'b', 'c', 'd'], tipo: '2v2', eq: [['a', 'b'], ['c', 'd']], seed: 31, dur: 10, eventos: [{ en: 5.5, fn: w => { w.dead.a = true; } }] });
   W.open(); W.bots = { a: .1, b: .1, c: .1, d: .1 };
   await W.run(3.5 + 10 + 7);
   assert.strictEqual(W.board.mj.e, 1); assert.strictEqual(W.board.mj.juez, 'b');

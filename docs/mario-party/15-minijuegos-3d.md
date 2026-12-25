@@ -124,6 +124,23 @@ Al final:
 | `V3.cielo(arriba, abajo)` · `V3.texturaCanvas(w, h, pinta, [rx, ry])` | Fondo en degradado, y texturas pintadas con canvas (adoquines, baldosas…). |
 | `V3.oscurecer(hex, k)` | Aclara u oscurece un color: menor que 1 oscurece, mayor que 1 aclara. |
 
+### Lo que el kit hace solo (cámara, polvo, final, letreros)
+
+- **Asientos:** crea cada jugador con `V3.PJ.crear(ch, {prop:false, escala:1.35, asiento: k})`. Con eso levanta polvo al correr, frenar y caer, y participa en la toma final. Si va montado o sujeto (caballo, carrito, cable) agrega `fijo: 1`: sin polvo y sin baile del kit.
+- **Cámara de grupo:** `esc.grupo(.75)` se cierra sobre los jugadores hasta el 75 % del encuadre y nunca se sale de él. Encuadra el campo completo con `encuadrar` y deja que el kit se acerque.
+- **Toma final:** `fiesta-carta.js` pone `V3.final = {t, ganan}`; la cámara va al ganador, que baila, y los letreros del juego se ocultan. `esc.toma = false` la apaga si algo taparía al ganador (la guaya). El tablero recibe `mj-fin` 3,6 s después del final para que se vea.
+- **Letreros:** sobre la escena 3D el texto claro lleva siempre borde oscuro. Con teclado, «A» y «B» se leen ESPACIO y SHIFT («A = …», «mantén A», «A: …»).
+- **Etiquetas:** usa `asiento(k).corto || asiento(k).name` (ABUELA, no LA ABUE).
+- **IA:** el runtime suaviza la palanca de las CPU (`correrCpu` en `fiesta-live.js`; los juegos de puntería y la patilla quedan fuera con `EJE_CRUDO`). `c.pers(p)` da el carácter (1 = neutro, tío 1,5, mamá 0,65): úsalo para multiplicar probabilidades de ataque, no la habilidad. Después de tocarlo mide el balance con semillas **distintas** de las que usaste para ajustar y al menos 800 por nivel: con 200 el ruido solo ya mueve ±7 puntos.
+
+### Física del cuerpo en los juegos de caminar
+
+- **Inercia:** `arranca(q, tx, ty, dt)` (copiada en cada juego) acerca la velocidad `q.wx/q.wy` a la que pide la palanca: arranca en ~0,13 s y frena en ~0,08 s. Nunca sumes `eje * SPD * dt` directo a la posición. La gente y las CPU usan la misma; por eso esos juegos están en `EJE_CRUDO` (suavizar además la palanca sería doble).
+- **Un golpe corta la carrera:** si aturdes o recolocas a alguien, pon `q.wx = q.wy = 0`. En el cerro, olvidarlo hacía caer 12 pisos al aturdido.
+- **Cuerpos sólidos:** `aparta(p, dt)` separa a los jugadores; cada dueño mueve solo el suyo. El radio `CUERPO` debe ser menor que el alcance de tocar o pasar (en la bombita, 22 contra 34).
+- **Empujones:** son una velocidad que se gasta (`q.kvx/q.kvy`), no un salto de posición.
+- **Modelo C (fútbol, harina, chocones):** la velocidad de un jugador no viaja en todos los `pack()`. Si la agregas, cambia también `restore`, la predicción local y la migración.
+
 ## 6. Referencia de personajes (`FIESTA.V3.PJ`)
 
 ```js

@@ -265,16 +265,30 @@ FIESTA.LIVE.add('f_bombillo', {
       if (tumbo) { ex = 0; ey = 0; }
       if (ex) q.dx = ex > 0 ? 1 : -1;
       var enAire = aire(q, now);
-      if (!enAire && c.tap(p, 'a') > 0 && !tumbo && now >= q.hopT + HOP + HOPCD) {
+      if (c.tap(p, 'a') > 0 && !tumbo) q.saltoHasta = now + .11;
+      if (!enAire && now <= q.saltoHasta && !tumbo && now >= q.hopT + HOP + HOPCD) {
+        q.saltoHasta = -1;
         q.hopT = now; q.hvx = ex * SPD * HOPV; q.hvy = ey * SPD * HOPV; enAire = true;
         if (p === c.yo && !v3) SND(520, 0.08, 'square', 0.04, 260);
       }
-      if (enAire) { q.x += q.hvx * dt; q.y += q.hvy * dt; }
-      else { q.x += ex * SPD * dt; q.y += ey * SPD * dt; }
+      if (enAire) {
+        // Pequeña corrección en vuelo sin frenar al soltar el mando.
+        var giro = m > .2 ? 1 - Math.exp(-1.25 * dt) : 0;
+        q.hvx += (ex * SPD * HOPV - q.hvx) * giro;
+        q.hvy += (ey * SPD * HOPV - q.hvy) * giro;
+        q.x += q.hvx * dt; q.y += q.hvy * dt; q.wx = q.hvx / HOPV; q.wy = q.hvy / HOPV;      // cae corriendo con lo que traía
+      }
+      else { arranca(q, ex * SPD, ey * SPD, dt); q.x += q.wx * dt; q.y += q.wy * dt; }
       q.x += q.kvx * dt; q.y += q.kvy * dt;
       var fr = Math.exp(-7 * dt); q.kvx *= fr; q.kvy *= fr;
       q.x = cl(q.x, 12, AW - 12); q.y = cl(q.y, 10, AH - 6);
       q.h = enAire ? 1 : 0;
+    }
+    /* inercia: el cuerpo tarda un instante en tomar velocidad y otro (más corto) en frenar o devolverse */
+    function arranca(q, tx, ty, dt) {
+      var vx = q.wx || 0, vy = q.wy || 0, k = 1 - Math.exp(-((!tx && !ty) || tx * vx + ty * vy < 0 ? 24 : 17) * dt);
+      q.wx = vx + (tx - vx) * k; q.wy = vy + (ty - vy) * k;
+      if (!tx && !ty && q.wx * q.wx + q.wy * q.wy < 9) { q.wx = 0; q.wy = 0; }
     }
     function separar(p, dt, now) {                        // nadie se encima: cada dueño se corre a sí mismo
       var q = P[p], a;
@@ -415,7 +429,7 @@ FIESTA.LIVE.add('f_bombillo', {
         }
       }
       /* empujón: con suerte y destreza, salta encima de un rival cercano si el aterrizaje es firme (mejor si carga vela: se la apaga) */
-      if (R && now >= R.dmin - 0.3 && now < R.Tback && now >= q.hopT + HOP + HOPCD + 0.4 && R2.next() < (R.spir || R.uno ? 0.02 : 0.007) * sk) {
+      if (R && now >= R.dmin - 0.3 && now < R.Tback && now >= q.hopT + HOP + HOPCD + 0.4 && R2.next() < (R.spir || R.uno ? 0.02 : 0.007) * sk * (c.pers ? c.pers(p) : 1)) {
         var vic = -1, vd = 1e9;
         for (a = 0; a < n; a++) { if (a === p || P[a].st) continue; var ax = P[a].x - q.x, ay = P[a].y - q.y, ad = ax * ax + ay * ay - ((P[a].it & 1) ? 1500 : 0); if (ad < vd) { vd = ad; vic = a; } }
         if (vic >= 0) {
@@ -570,7 +584,7 @@ FIESTA.LIVE.add('f_bombillo', {
         p = ord[a]; var q = P[p], hp = 0;
         if (c.mio(p)) { if (aire(q, now)) hp = (now - q.hopT) / HOP; } else if (q.h) hp = 0.5;
         persona(p, ox + q.x, oy + q.y, now, hp);
-        txt(p === c.yo ? 'TÚ' : String(asiento(p).name || '').slice(0, 7), ox + q.x, oy + q.y + 15, 11, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+        txt(p === c.yo ? 'TÚ' : String(asiento(p).corto || asiento(p).name || '').slice(0, 8), ox + q.x, oy + q.y + 15, 11, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
       }
       ctx.restore();
       /* los que se cayeron: en la acera, con la vela */
@@ -606,7 +620,7 @@ FIESTA.LIVE.add('f_bombillo', {
     var BANCO3 = [-4.5, -1.5, 1.5, 4.5];
     function montar3D() {
       var T = THREE, pl = PAL3[lv], k, a;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 70, 160], fov: 32 });
+      var esc = V3.escena({ juego: 'bombillo', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 70, 160], fov: 32 });
       if (!esc) return null;
       esc.luces.hemi.color.set(pl.hemi[0]); esc.luces.hemi.groundColor.set(pl.hemi[1]); esc.luces.hemi.intensity = pl.hemi[2];
       esc.luces.sol.color.set(pl.sol[0]); esc.luces.sol.intensity = pl.sol[1];
@@ -636,6 +650,20 @@ FIESTA.LIVE.add('f_bombillo', {
         m.position.set((x0 + x1) / 2, -.25, (z0 + z1) / 2); m.receiveShadow = true; S3.add(m);
       }
       var hx = MW / 2 + .1, hz = MD / 2 + .1, FX = 26, FZ0 = -14, FZ1 = 17;
+      V3.detalle(S3, 'Canaletas y fusibles del apagón', function (d) {
+        for(var s=-1;s<=1;s+=2) {
+          var x=s*(hx+.59);
+          d.caja(0x27304a,x,.16,0,1.04,.24,MD);
+          for(var i=-1;i<=1;i++) d.caja(i?0xc47830:0x86413c,x+i*.24,.31,0,.14,.12,MD);
+          for(i=0;i<7;i++){
+            var z=MD*(i/7-.43);
+            d.caja(0x47506a,x,.4,z,1.12,.25,.53);
+            d.caja(0xffcc37,x,.56,z,.69,.1,.37);
+            d.tubo(0x29354a,x,.65,z,.24,.105);
+          }
+          for(i=-12;i<=12;i++) d.caja(i%2?0x292a3c:0xe2a52c,i*MW/25,.04,s*(hz+.34),MW/25,.075,.34);
+        }
+      });
       losa(-FX, FX, FZ0, -hz); losa(-FX, FX, hz, FZ1); losa(-FX, -hx, -hz, hz); losa(hx, FX, -hz, hz);
       /* el hueco: paredes negras que bajan y un fondo que no se ve */
       var neg = tn('#100c18');
@@ -710,6 +738,15 @@ FIESTA.LIVE.add('f_bombillo', {
         var vid = M(geoV, null, { mat: vm, borde: false, recibe: true }); vid.position.y = .02; grp.add(vid);
         var bm = tn('#fffbe0', { em: '#ffd36a', emI: 1.2, nuevo: true });
         var bul = M(geoB, null, { mat: bm, g: .05, sombra: false }); bul.position.y = .06; bul.scale.set(1, .38, 1); grp.add(bul);
+        V3.detalle(grp, 'Casquillo de latón', function (d) {
+          d.aro(0x47343c,0,.097,0,1.17,Math.PI/2);
+          d.aro(0xd69438,0,.094,0,1.33,Math.PI/2);
+          for(var i=0;i<4;i++) {
+            var x=(i%2?1:-1)*(BW/2-.49), z=(i<2?1:-1)*(BD/2-.49);
+            d.tubo(0x645673,x,.09,z,.17,.045);
+            d.caja(0xedca95,x,.119,z,.11,.015,.03,0,.75);
+          }
+        });
         var rayo = new T.Mesh(geoRayo, new T.MeshBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
         rayo.position.y = 4.5; rayo.visible = false; grp.add(rayo);
         tiles.push({ g: grp, vm: vm, bm: bm, bul: bul, pf: 0, rayo: rayo, x: grp.position.x, z: grp.position.z, y: 0, vy: 0, rx: 0, rz: 0, vrx: 0, vrz: 0, cae: 0 });
@@ -719,7 +756,7 @@ FIESTA.LIVE.add('f_bombillo', {
       /* los jugadores */
       var pjs = [];
       for (k = 0; k < n; k++) {
-        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35 });
+        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35, asiento: k });
         pj.g.position.set(WX(P[k].x), 0, WZ(P[k].y)); S3.add(pj.g);
         var aro = new T.Mesh(new T.RingGeometry(.75, .95, 20), new T.MeshBasicMaterial({ color: s2.color && s2.color !== '#fff' ? s2.color : '#ffd23f', transparent: true, opacity: .85, depthWrite: false }));
         aro.rotation.x = -Math.PI / 2; aro.position.y = .1; S3.add(aro);
@@ -782,7 +819,7 @@ FIESTA.LIVE.add('f_bombillo', {
       var estrellas = [];
       /* la alarma de los últimos segundos: una luz roja que late (siempre está; en las otras fases, en 0) */
       var alarma = new T.PointLight(0xff2a2a, 0, 60, 1.2); alarma.position.set(0, 10, -2); S3.add(alarma);
-      esc.encuadrar(MW + 6, MD + 4, new T.Vector3(0, .5, 2.5), .82);
+      esc.grupo(.78); esc.encuadrar(MW + 6, MD + 4, new T.Vector3(0, .5, 2.5), .82);
       return { esc: esc, pjs: pjs, tiles: tiles, luces: luces, velas: velas, luzVela: luzVela, corte: corte, flecha: flecha, part: part, cortinas: cortinas, colg: colg,
         hora: hora, minu: minu, mc: mc, lucesVec: lucesVec, planta: planta, palanca: palanca, caja: caja, cam: { x: 0 }, caidos: 0, humoT: 0, motaT: 0, flash: 0, festejo: 0, hemi0: pl.hemi[2],
         perro: perro, cabP: cabP, cola: cola, patasP: patasP, carril: carril, items3: items3, spots: spots, cableExt: cableExt, alarma: alarma, chispaT: 0, perroX: 0, luzPl: luzPl, luzCV: luzCV, luzCL: luzCL,
@@ -864,10 +901,10 @@ FIESTA.LIVE.add('f_bombillo', {
           ti.vm.color.setHex(0xe8f4ff); ti.vm.emissive.setHex(0x6ab4ff); ti.vm.emissiveIntensity = br * (.9 + .5 * Math.sin(t * 50));
           ti.bm.color.setHex(0xffffff); ti.bm.emissive.setHex(0xbfe4ff); ti.bm.emissiveIntensity = br * 1.4;
         } else if (col === 2) {                          // ¡LA PLANTA!: verde lima, prendida con la extensión
-          ti.vm.color.setHex(0xe0ffa0); ti.vm.emissive.setHex(0x9aff3a); ti.vm.emissiveIntensity = br * .9;
+          ti.vm.color.setHex(0xe0ffa0); ti.vm.emissive.setHex(0x9aff3a); ti.vm.emissiveIntensity = br * .58;
           ti.bm.color.setHex(0xf4ffd0); ti.bm.emissive.setHex(0xc8ff7a); ti.bm.emissiveIntensity = br * 1.2;
         } else {
-          ti.vm.color.setHex(br > .5 ? 0xfff1b0 : 0x2a2638); ti.vm.emissive.setHex(F.f === 1 ? 0xffe070 : 0xffc850); ti.vm.emissiveIntensity = br * .9;
+          ti.vm.color.setHex(br > .5 ? 0xfff1b0 : 0x2a2638); ti.vm.emissive.setHex(F.f === 1 ? 0xffe070 : 0xffc850); ti.vm.emissiveIntensity = br * .58;
           ti.bm.color.setHex(br > .5 ? 0xfffbe0 : 0x4a4a58); ti.bm.emissive.setHex(0xffd36a); ti.bm.emissiveIntensity = br * 1.2;
         }
         var bs = col === 1 ? 1 + .6 * F.u : 1; ti.bul.scale.set(bs, (.38 + (col === 1 ? .4 * F.u : 0)), bs);
@@ -890,7 +927,7 @@ FIESTA.LIVE.add('f_bombillo', {
         var L = V.luces[a];
         if (a < cand.length) {
           var tl = V.tiles[cand[a].k], cd = cand[a], fl2 = cd.f2 ? (Math.floor(t * 18 + a) % 2 ? 1 : .15) : (cd.br > 1.2 ? 1 : .9 + .1 * Math.sin(t * 31 + a * 5));
-          L.position.set(tl.x, tl.y + 1.8, tl.z); L.intensity = 2.3 * cd.br * fl2; L.distance = 13; L.color.setHex(cd.col === 1 ? 0xaad4ff : cd.col === 2 ? 0xb8ff6a : 0xffd890);
+          L.position.set(tl.x, tl.y + 1.8, tl.z); L.intensity = 1.15 * cd.br * fl2; L.distance = 9; L.color.setHex(cd.col === 1 ? 0xaad4ff : cd.col === 2 ? 0xb8ff6a : 0xffd890);
         } else L.intensity = 0;
       }
       /* la extensión del vecino: del enchufe de la planta por la ventana hasta la baldosa que se vuelve a prender */
@@ -1068,7 +1105,7 @@ FIESTA.LIVE.add('f_bombillo', {
           continue;
         }
         var pt = v3.esc.proyectar(s3.x, 0, s3.z + 1.2);
-        txt(p === c.yo ? 'TÚ' : String(asiento(p).name || '').slice(0, 7), pt.x, pt.y, 12, p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+        v3.esc.etiqueta(pt, String(asiento(p).corto || asiento(p).name || '').slice(0, 8), p === c.yo);
         if (p === c.yo && now >= 0 && fase(tileDe(P[p].x, P[p].y), now).f === 3) { var pm = v3.esc.proyectar(s3.x, 5.6, s3.z); txt('¡MUÉVETE!', pm.x, pm.y, 15, '#ff5c5c', 0, true); }
       }
       var Dl = perroEn(now);
@@ -1153,6 +1190,12 @@ FIESTA.LIVE.add('f_bombillo', {
       alCpu: function (p) { P[p].own = false; var rm = c.remoto(p); if (rm && !P[p].st) { P[p].x = rm.x; P[p].y = rm.y; P[p].it = rm.it | 0; if (P[p].it & 2) P[p].lintH = c.ahora() + 3; } },
       alHum: function (p, o) { P[p].own = false; if (o) { if (o.st && !P[p].st) elim(p, o.sc); else if (!o.st) { P[p].x = o.x; P[p].y = o.y; P[p].it = o.it | 0; } } },
       alRemoto: function (p, o) { if (o && o.st && !P[p].st) elim(p, o.sc); },
+      estadoA: function (p) {
+        var t = c.ahora();
+        var q = P[p];
+        if (q.st) return { texto: 'FUERA' };
+        return { texto: aire(q, t) ? 'DIRIGE' : 'SALTAR', seg: q.hopT + HOP + HOPCD - t, total: HOP + HOPCD };
+      },
       scores: function () {
         var out = [], p;
         for (p = 0; p < n; p++) out.push(P[p].st ? P[p].sc : dur * 30 + 1);

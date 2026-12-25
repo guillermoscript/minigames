@@ -266,9 +266,11 @@ if (PRAC && F.LIVE && F.LIVE.get(PRAC)) {
   const optsReal = Object.assign({}, optsP, { dur: EMB ? defP.dur : undefined, cuenta: EMB ? 3 : 0 });
   practicaLibre = F.LIVE.practice(PRAC, optsReal);
   if (EMB) {
-    let avisado = false;
+    let avisado = false, finEn = 0;
     setInterval(() => {
       const p = practicaLibre, v = p && p.sess && p.sess.verdict; if (avisado || !p || !p.fin) return;
+      if (!finEn) finEn = performance.now();
+      if (performance.now() - finEn < 3600) return;      // deja ver la toma del ganador: el tablero cierra el marco en cuanto le llega el aviso
       avisado = true;
       parent.postMessage({ k: 'mj-fin', id: PRAC, tipo: p.sess.c ? p.sess.c.modo : q.get('tipo'), sc: v ? v.sc : [], pl: v ? v.pl : [] }, '*');
     }, 200);

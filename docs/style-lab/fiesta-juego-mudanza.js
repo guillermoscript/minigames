@@ -339,6 +339,8 @@ FIESTA.LIVE.add('f_mudanza', {
       var upA = eA.a && !dropA, upB = eB.a && !dropB;
       if (PA) PA.up = upA ? 1 : 0; if (PB && !solo) PB.up = upB ? 1 : 0;
       var fA = dropA ? 0 : SPD * vf * (upA ? UPF : 1), fB = dropB ? 0 : SPD * vf * (upB ? UPF : 1);
+      // Con el sofá levantado, caminar en paralelo compensa parte del peso.
+      if (!solo && upA && upB && eA.x * eB.x + eA.y * eB.y > .85) { fA *= 1.12; fB *= 1.12; }
       var dA = [eA.x * fA, eA.y * fA], dB = [eB.x * fB, eB.y * fB], quiere = !!(dA[0] || dA[1] || dB[0] || dB[1]);
       if (llueve) {                                              // aguacero: la punta que no empuja resbala escalera abajo
         if (!(dA[0] || dA[1]) && enEscalon(proj(L, T.ax, T.ay).s)) dA[1] += SLIP;
@@ -836,7 +838,7 @@ FIESTA.LIVE.add('f_mudanza', {
     function cajaC(sd, x0, y0, x1, y1, hb, ht) { return caja(WX(sd, x0), hb, WZ(y0), WX(sd, x1), ht, WZ(y1)); }   // caja desde un rectángulo canónico del carril
     function montar3D() {
       var T3 = THREE, pl = PAL3[lv], k, sd, q, z;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 90, 230], fov: 32 });
+      var esc = V3.escena({ juego: 'mudanza', giro: YAW, altura: function (z3) { return HY(Y0 + z3 / ESX); }, fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 90, 230], fov: 32 });
       if (!esc) return null;
       V3.pista('mudanza', { bpm: 118,                                            // gaita de furro: Lam–Rem–Mi–Lam, la tambora empuja la subida
         acordes: [[57, 60, 64], [50, 53, 57], [52, 56, 59], [57, 60, 64]],
@@ -885,11 +887,20 @@ FIESTA.LIVE.add('f_mudanza', {
         for (q = 0; q * 70 + 30 < L.H; q++) {
           var hy0 = q * 70 + 30, hh = 1.6 + (q % 3) * .5, b0 = HY(hy0) - .35, wx = WX(sd, 8), wz = WZ(hy0), kc = (q * 7 + sd * 3) % 6;
           var casa = M(geoCasa(hh), pal.muro[kc], { recibe: true, g: .025 }); casa.position.set(wx, b0 + hh / 2, wz); S3.add(casa);
+          V3.detalle(casa, 'Antena de barrio', function (d) {
+            d.tubo(0x374459,.62,.86,0,.065,1.84);
+            for(var i=0;i<4;i++) d.caja(0xc1cfdb,.62,1.76-i*.24,0,1.3-i*.19,.055,.06,0,.35);
+            d.tubo(0xa74329,.62,.1,0,.39,.23);
+          }).position.y = hh / 2;
           lote(pl.noche ? '#ffd96a' : pal.ventana, caja(wx - .5, b0 + hh * .5 - .35, wz + 1.3, wx + .5, b0 + hh * .5 + .35, wz + 1.42), pl.noche ? { em: '#ffb030', emI: .9 } : null);
+          lote('#f7d699', caja(wx - 1.53, b0 + hh, wz - 1.5, wx + 1.53, b0 + hh + .12, wz + 1.5));
+          lote('#653938', caja(wx - .65, b0 + hh * .5 - .44, wz + 1.41, wx + .65, b0 + hh * .5 - .36, wz + 1.61));
+          lote('#754237', caja(wx - .045, b0 + hh * .5 - .35, wz + 1.42, wx + .045, b0 + hh * .5 + .35, wz + 1.49));
           if (q % 3 === 1) { var tq = M(new T3.CylinderGeometry(.5, .5, .8, 8), '#2f5f9a', { g: .05 }); tq.position.set(wx, b0 + hh + .4, wz - .3); S3.add(tq); }
         }
         for (q = 0; q < deco.length; q++) {
           var d = deco[q]; if (d.t !== 1 || d.x > XIN - 10 || d.x < 40) continue;
+          if (libre(d.x, d.y)) continue;                    // ahí va el barrio del medio
           var mt = M(new T3.IcosahedronGeometry(.55, 0), '#3f9a4a', { g: .05 }); mt.position.set(WX(sd, d.x), HY(d.y) - .1, WZ(d.y)); S3.add(mt);
         }
         /* faroles a lo largo de la escalera (de noche, dos luces de verdad siguen a los sofás) */
@@ -927,6 +938,53 @@ FIESTA.LIVE.add('f_mudanza', {
         tia.rumbo(rot);
         puertas.push({ pj: tia, rot: rot, x: WX(sd, dX), y: hd, z: WZ(dY), enojo: 0 });
         if (pl.noche) { var bb = new T3.Mesh(new T3.SphereGeometry(.18, 6, 4), tn('#fff6c0', { em: '#ffd36a', emI: 2 })); bb.position.set(0, 4.3, 1.7); casaT.add(bb); }
+      }
+      /* el barrio del medio: entre las dos escaleras sube otra calle, con ranchitos bajos, conucos, patios con ropa y vecinos que hacen barra */
+      var barra = [], fila = 0, TECHO = ['#c8573f', '#8fa3b5', '#d98a4a', '#6f8fa8'], GENTE = ['pana', 'prima', 'portu', 'cobrador'];
+      for (z = L.H - 40; z > 40; z -= 54, fila++) {
+        var hz = HY(z), wz2 = WZ(z), sl2;
+        if (!libre(XIN - 20, z)) continue;
+        for (k = 0; k < 3; k++) lote(k % 2 ? '#e8d6b0' : '#d3bd92', caja(-.8, HY(z + 18 - k * 18) - 1.2, wz2 + 1 - k, .8, HY(z + 9 - k * 18) + .06, wz2 + 2 - k));       // el callejón de escalones
+        for (sl2 = -2; sl2 <= 2; sl2++) {
+          if (!sl2) continue;
+          var bx = sl2 * 2.75 + (sl2 > 0 ? -.35 : .35), can = XIN - (Math.abs(bx) - GM / 2) / ESX, tipo = (fila * 3 + sl2 * 5 + 40) % 4;
+          if (!libre(can - 26, z) || !libre(can + 14, z)) continue;
+          lote(pal.borde, caja(bx - 1.3, hz - 1.6, wz2 - 1.2, bx + 1.3, hz + .02, wz2 + 1.3));                                                    // el terraplén, con su muro
+          if (tipo < 2) {                                                                                                                   // ranchito con techo de zinc
+            var ha = 1.05 + ((fila + sl2 + 4) % 3) * .22, cm = pal.muro[(fila * 2 + sl2 + 6) % 6];
+            lote(cm, caja(bx - 1, hz, wz2 - .95, bx + 1, hz + ha, wz2 + .65));
+            lote(TECHO[(fila + sl2 + 4) % 4], caja(bx - 1.18, hz + ha, wz2 - 1.1, bx + 1.18, hz + ha + .13, wz2 + .9));
+            for (k = -2; k <= 2; k++) lote('#5a4a4a', caja(bx + k * .45 - .03, hz + ha + .13, wz2 - 1.08, bx + k * .45 + .03, hz + ha + .17, wz2 + .88));
+            lote('#7a4630', caja(bx + .25, hz, wz2 + .65, bx + .7, hz + .85, wz2 + .71));
+            lote(pl.noche ? '#ffd96a' : pal.ventana, caja(bx - .7, hz + .4, wz2 + .65, bx - .15, hz + .82, wz2 + .71), pl.noche ? { em: '#ffb030', emI: .9 } : null);
+          } else if (tipo === 2) {                                                                                                          // conuco: surcos y matas
+            for (k = 0; k < 3; k++) {
+              lote('#8a5a3a', caja(bx - 1.1, hz, wz2 - .85 + k * .7, bx + 1.1, hz + .16, wz2 - .45 + k * .7));
+              for (q = 0; q < 5; q++) {
+                var ma = new T3.IcosahedronGeometry(.2, 0); ma.translate(bx - .9 + q * .45, hz + .32, wz2 - .65 + k * .7); lote((q + k) % 2 ? '#4fae4a' : '#8fce4a', ma);
+                if ((q + k + fila) % 3 === 0) { var fu = new T3.IcosahedronGeometry(.09, 0); fu.translate(bx - .8 + q * .45, hz + .48, wz2 - .5 + k * .7); lote(k % 2 ? '#ff5c4a' : '#ffd23f', fu); }
+              }
+            }
+          } else {                                                                                                                         // patio: ropa tendida y un vecino haciendo barra
+            lote('#e8d6b0', caja(bx - 1.25, hz + .02, wz2 - 1.1, bx + 1.25, hz + .05, wz2 + 1.2));
+            [-1.1, 1.1].forEach(function (x9) { lote('#6b5a48', caja(bx + x9 - .05, hz, wz2 - .85, bx + x9 + .05, hz + 1.5, wz2 - .75)); });
+            lote('#fffdf2', caja(bx - 1.1, hz + 1.42, wz2 - .815, bx + 1.1, hz + 1.45, wz2 - .785));
+            for (k = 0; k < 3; k++) {
+              var pr9 = new T3.PlaneGeometry(.5, .6); pr9.translate(0, -.3, 0);
+              var ro9 = new T3.Mesh(pr9, new T3.MeshToonMaterial({ color: ['#ff5c8a', '#ffd23f', '#5cb8ff'][(k + fila) % 3], side: T3.DoubleSide, gradientMap: tn('#fff').gradientMap }));
+              ro9.position.set(bx - .7 + k * .7, hz + 1.42, wz2 - .8); S3.add(ro9); ropas.push(ro9);
+            }
+            if (barra.length < 4) {
+              var ve9 = V3.PJ.crear(GENTE[barra.length], { prop: false, escala: .95 }); ve9.g.position.set(bx, hz + .05, wz2 + .3); S3.add(ve9.g);
+              barra.push({ pj: ve9, x: bx, sd: bx < 0 ? 0 : 1, fase: barra.length * 1.3 });
+            }
+          }
+        }
+        if (fila % 3 === 1) for (k = -7; k <= 7; k++) {                                                                                    // banderines de lado a lado
+          var ty = hz + 2.5 - (1 - k * k / 49) * .5, ba = new T3.ConeGeometry(.2, .42, 3); ba.rotateX(Math.PI); ba.translate(k * .92, ty - .2, wz2 - 1.4);
+          lote(['#ff4761', '#ffbf22', '#16bfb5', '#5366d9'][(k + 7) % 4], ba);
+          if (k < 7) lote('#fffdf2', caja(k * .92, ty - .015, wz2 - 1.415, (k + 1) * .92, ty + .015, wz2 - 1.385));
+        }
       }
       /* fondo: más ranchitos en terrazas detrás de las puertas, y el monte */
       for (q = 0; q < 6; q++) {
@@ -1024,7 +1082,7 @@ FIESTA.LIVE.add('f_mudanza', {
       for (sd = 0; sd < 2; sd++) {
         sofas.push(sofa3D(sofaCol(sd), Ls * ESX));
         for (k = 0; k < 2; k++) {
-          var pp = seatEnd(sd, k), sa = asiento(pp >= 0 ? pp : 0), pj = V3.PJ.crear(sa.ch || 'tu', { prop: false, escala: 1.35 });
+          var pp = seatEnd(sd, k), sa = asiento(pp >= 0 ? pp : 0), pj = V3.PJ.crear(sa.ch || 'tu', { prop: false, escala: 1.35, asiento: pp >= 0 ? pp : 0, fijo: 1 });
           pj.g.visible = pp >= 0; S3.add(pj.g);
           var aro = new T3.Mesh(new T3.RingGeometry(.75, .95, 20), new T3.MeshBasicMaterial({ color: sideColor(sd), transparent: true, opacity: .85, depthWrite: false }));
           aro.rotation.x = -Math.PI / 2; aro.visible = pp >= 0; S3.add(aro);
@@ -1038,12 +1096,14 @@ FIESTA.LIVE.add('f_mudanza', {
       motoM.forEach(function (s) { S3.add(s.g); S3.add(s.pj.g); });
       var flecha = M(new T3.ConeGeometry(.35, .7, 4), '#ffd23f', { g: .1 }); flecha.rotation.x = Math.PI; flecha.visible = false; S3.add(flecha);
       var part = V3.particulas(esc, 500);
-      var V = { esc: esc, part: part, sofas: sofas, cargan: cargan, perros: perros, motos: motoM, franjas: franjas, matFr: matFr, puertas: puertas, ropas: ropas, faroles: faroles, luces: luces,
+      var V = { barra: barra, esc: esc, part: part, sofas: sofas, cargan: cargan, perros: perros, motos: motoM, franjas: franjas, matFr: matFr, puertas: puertas, ropas: ropas, faroles: faroles, luces: luces,
         intermit: intermit, zamuros: zamuros, flecha: flecha, mira: new T3.Vector3(), cz: -Ls * ESX / 2, cy: 0, cs: 0, cx: 0, cw: 2 * (XIN - X1) * ESX + GM, prevRay: [0, 0], prevMh: [0, 0], prevArr: [0, 0], prevDrop: [0, 0, 0, 0], prevUp: 0,
         motoF: -1, motoI: -1, dir: new T3.Vector3(), eje: new T3.Vector3(1, 0, 0), obM: obM, matAv: matAv, lluv: 0, gotas: 0, base: pl, colH: new T3.Color(pl.hemi[0]), colR: new T3.Color(0xff7a7a) };
       esc.encuadrar(cl(V.cw + 8, 15, 29), 11, new T3.Vector3(0, 1.6, V.cz - .5), .5);
       return V3.ultimo = V;
     }
+    /* ¿cabe un ranchito aquí? lejos del pasillo de las dos pistas y de su muro */
+    function libre(x, y) { var r = L.full, i, m = 30; if (x > XIN || y > Y0 || y < 0) return false; for (i = 0; i < r.length; i++) if (x >= r[i][0] - m && x <= r[i][2] + m && y >= r[i][1] - m && y <= r[i][3] + m) return false; return true; }
     function inside2(x, y) { var r = L.full, i; for (i = 0; i < r.length; i++) if (x >= r[i][0] && x <= r[i][2] && y >= r[i][1] && y <= r[i][3]) return true; return false; }
     var GEOC = {};
     function geoCasa(hh) { return GEOC[hh] || (GEOC[hh] = new THREE.BoxGeometry(2.6, hh, 2.6)); }
@@ -1051,6 +1111,15 @@ FIESTA.LIVE.add('f_mudanza', {
       var T3 = THREE, g3 = new T3.Group(), M = V3.malla, cuerpo = new T3.Group(), Lg = len + .66; g3.add(cuerpo);
       var asi = M(new T3.BoxGeometry(Lg, .5, 1.3), col[0], { g: .03 }); asi.position.y = .1; cuerpo.add(asi);
       var res = M(new T3.BoxGeometry(Lg, .85, .34), col[1], { g: .03 }); res.position.set(0, .62, -.5); cuerpo.add(res);
+      V3.detalle(cuerpo, 'Sofá capitoné' + Lg, function (d) {
+        d.caja(0xffdb94,0,1.04,-.5,Lg-.16,.053,.35);
+        d.caja(0xffdb94,0,.24,.658,Lg-.21,.054,.04);
+        for(var i=-3;i<=3;i++) {
+          d.oval(0xe4ac61,i*Lg/9,.74+(i%2 ? .085 : -.085),-.325,.114,.11,.08);
+          d.caja(0xffdc9b,i*Lg/9,.034,.66,.135,.13,.034,.78);
+        }
+        for(var s=-1;s<=1;s+=2) d.tubo(0xeac077,s*(Lg/2-.19),.73,0,.088,1.3,0,0,Math.PI/2);
+      });
       [-1, 1].forEach(function (sg) { var br = M(new T3.BoxGeometry(.38, .55, 1.3), col[1], { g: .04 }); br.position.set(sg * (Lg / 2 - .19), .45, 0); cuerpo.add(br);
         var pa = M(new T3.CylinderGeometry(.07, .05, .25, 5), '#5a3a2a', { borde: false }); pa.position.set(sg * (Lg / 2 - .3), -.27, .45); cuerpo.add(pa);
         var pb = pa.clone(); pb.position.z = -.45; cuerpo.add(pb); });
@@ -1087,6 +1156,10 @@ FIESTA.LIVE.add('f_mudanza', {
     function actualizar3D(dt, now) {
       var T3 = THREE, V = v3, t = at, sd, k, q, kv = kV(), fin2 = allDone(), aQ = arrTicks();
       V.part.update(dt);
+      for (k = 0; k < V.barra.length; k++) {                       // los vecinos siguen la carrera con la mirada y celebran cuando llega su lado
+        var vb = V.barra[k], Tb = st.T[vb.sd];
+        vb.pj.anim(Tb.arr ? 'victoria' : 'saludar').cara(Tb.stop > 0 || Tb.fz > 6 ? 'susto' : 'feliz').rumbo((vb.sd ? .7 : -.7) + Math.sin(t * .8 + vb.fase) * .25).update(dt);
+      }
       /* eventos (diferencias con el cuadro anterior): rayón, moto, llegada, perro, ¡ARRIBA! */
       for (sd = 0; sd < 2; sd++) {
         var T = st.T[sd];
@@ -1130,7 +1203,16 @@ FIESTA.LIVE.add('f_mudanza', {
         so.g.quaternion.setFromUnitVectors(V.eje, V.dir);
         var wob = Ts.fz > 6 ? Math.sin(t * 40) * .1 : 0, sh = Ts.stop > 0 ? Math.sin(t * 50) * .07 : 0;
         so.g.position.set((ax + bx) / 2 + V.dir.x * wob + sh, (ay + by) / 2 - .35, (az + bz) / 2 + V.dir.z * wob);
-        so.cuerpo.rotation.x = Ts.stop > 0 ? Math.sin(t * 37) * .08 : 0;
+        /* el sofá pesa: se queda atrás al arrancar o girar, se pasa al frenar y rebota en cada escalón (resorte, solo dibujo) */
+        if (so.vx === undefined) { so.vx = 0; so.vz = 0; so.ox = so.g.position.x; so.oz = so.g.position.z; so.r = 0; so.vr = 0; so.s = 0; so.vs = 0; so.oy = so.g.position.y; }
+        if (dt > 0) {
+          var nvx = cl((so.g.position.x - so.ox) / dt, -12, 12), nvz = cl((so.g.position.z - so.oz) / dt, -12, 12), nvy = cl((so.g.position.y - so.oy) / dt, -8, 8), hd = Math.min(dt, .04);
+          var lat = (nvx - so.vx) * -V.dir.z + (nvz - so.vz) * V.dir.x;
+          so.vr += cl(lat, -6, 6) * .35; so.vr += (-so.r * 95 - so.vr * 8) * hd; so.r = cl(so.r + so.vr * hd, -.3, .3);
+          so.vs += (nvy * .5 - so.s * 130 - so.vs * 9) * hd; so.s = cl(so.s + so.vs * hd, -.14, .14);
+          so.vx = nvx; so.vz = nvz; so.ox = so.g.position.x; so.oz = so.g.position.z; so.oy = so.g.position.y;
+        }
+        so.cuerpo.rotation.x = so.r + (Ts.stop > 0 ? Math.sin(t * 37) * .08 : 0); so.cuerpo.position.y = -so.s;
         var arrived = !!Ts.arr, ganaSd = fin2 && Ts.arr && Ts.arr === aQ, pierde = fin2 && !ganaSd;
         for (k = 0; k < 2; k++) {
           var cg = k === 0 ? ca : cb, P2 = k === 0 ? PA : PB; if (cg.p < 0) continue;
@@ -1247,7 +1329,7 @@ FIESTA.LIVE.add('f_mudanza', {
       for (k = 0; k < V.cargan.length; k++) {
         var cg = V.cargan[k]; if (cg.p < 0 || (k % 2 === 1 && V.cargan[k - 1].p === cg.p)) continue;
         var pt = pro3(cg.x, cg.y, cg.z + 1.1);
-        txt(cg.p === c.yo ? 'TÚ' : String(asiento(cg.p).name || '').slice(0, 7), pt.x, pt.y, 12, cg.p === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+        v3.esc.etiqueta(pt, String(asiento(cg.p).corto || asiento(cg.p).name || '').slice(0, 8), cg.p === c.yo);
         if (st.P[cg.p] && st.P[cg.p].up) { var pu = pro3(cg.x, cg.y + 4, cg.z); txt('¡ARRIBA!', pu.x, pu.y, 11, '#7dff9a', 0, true); }
       }
       for (q = 0; q < fxs.length; q++) {
@@ -1276,6 +1358,14 @@ FIESTA.LIVE.add('f_mudanza', {
     return {
       update: update, draw: draw, ai: ai, predict: predict,
       step: step, pack: pack, unpack: load, restore: load, lerp: lerp,
+      estadoA: function (p) {
+        var t = c.ahora();
+        var sd = side[p], equipo = st.T[sd], q = st.P[p], otro = st.P[seatEnd(sd, endOf[p] === 0 ? 1 : 0)];
+        if (equipo.arr) return { texto: '¡LISTO!' };
+        if (equipo.stop) return { texto: '¡GIRA!' };
+        if (equipo.fz > 5) return { texto: 'COORDINA' };
+        return { texto: q.up ? (otro && otro.up ? '¡ARRIBA!' : 'ESPERA') : otro && otro.up ? '¡SUBE!' : 'LEVANTAR' };
+      },
       scores: scores,
       done: function () { return allDone(); },
       vivo: function () { return true; },

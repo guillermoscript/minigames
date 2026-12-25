@@ -91,18 +91,28 @@ test(`${G}: juez muerto a mitad => un solo veredicto, mismo h en las pantallas v
 });
 
 test(`${G}: un miembro del trío cae a mitad => pasa a CPU y al volver recupera el asiento; veredicto único`, async () => {
-  const H = await partida({ delay: 150, seed: 91, solo: 'a' });
-  H.eventos.push({ en: 6, fn: h => { h.R.offline.c = true; } }, { en: 11, fn: h => { h.R.offline.c = false; } });
-  await H.cerrar(60); unVeredicto(H, 'caída'); topes(H, 'caída');
-  assert.ok(H.log.some(x => x.ev.ty === 'cpu' && x.ev.p === 2), 'se anunció ev cpu del asiento c');
-  H.cerrarTodo();
+  let conTarjeta = 0;
+  for (const seed of [91, 92, 93, 94]) {
+    const H = await partida({ delay: 150, seed, solo: 'a' }), et = 'caída s' + seed;
+    H.eventos.push({ en: 6, fn: h => { h.R.offline.c = true; } }, { en: 11, fn: h => { h.R.offline.c = false; } });
+    await H.cerrar(60); await H.correr(Math.max(0, 13 - H.gt()));
+    /* si la partida acaba durante la caída y la sala le llega tarde (hay 5 % de pérdida), c vuelve cuando el servidor ya pasó de la tarjeta de resultado:
+       no la ve, pero tiene que quedar en el mismo tablero que el servidor. Las demás pantallas siempre deben tener el mismo veredicto. */
+    const vio = !!H.veredictos().c; if (vio) conTarjeta++; else H.dead.c = true;       // (solo para comparar a las demás)
+    unVeredicto(H, et); topes(H, et); H.dead.c = false;
+    if (!vio) { for (let i = 0; i < 30 && H.srv.board.f === 'res'; i++) await H.correr(0.5); await H.correr(5); assert.equal(H.net.c.room.board.f, H.srv.board.f, et + ': c volvió al tablero del servidor'); }
+    assert.ok(H.log.some(x => x.ev.ty === 'cpu' && x.ev.p === 2), et + ': se anunció ev cpu del asiento c');
+    H.cerrarTodo();
+  }
+  assert.ok(conTarjeta >= 3, 'lo normal es que quien vuelve sí vea el resultado: ' + conTarjeta + '/4');
 });
 
 test(`${G}: el solo humano cae en pleno juego: pasa a CPU, no hay destellos pegados (enfriamiento) y el veredicto es único`, async () => {
   for (const [k, seed] of [[5.6, 21], [9.2, 22], [14.5, 23]]) {
     const H = await partida({ delay: 150, loss: 0, solo: 'a', seed }, { a: { skill: .7 }, b: { skill: .5 }, c: { skill: .5 }, d: { skill: .5 } });
     H.eventos.push({ en: k, fn: h => { h.R.offline.a = true; } }, { en: k + 4, fn: h => { h.R.offline.a = false; } });
-    await H.cerrar(60); unVeredicto(H, 'solo caído @' + k); topes(H, 'solo caído @' + k);
+    // Una partida corta puede acabar durante la caída. Espera la reconexión y el siguiente tablero.
+    await H.cerrar(60); await H.correr(Math.max(0, k + 6 - H.gt())); unVeredicto(H, 'solo caído @' + k); topes(H, 'solo caído @' + k);
     const t = altosPorPantalla(H); delete t.a;                    // la pantalla del solo que se cayó puede conservar un destello propio que soltó SIN enlace (el servidor ya lo tiene por CPU y no lo acepta de vuelta): es solo dibujo, nadie lo juzga
     const vals = unico(Object.values(t));
     assert.equal(vals.length, 1, 'mismos destellos en las pantallas que juzgan: ' + JSON.stringify(t));

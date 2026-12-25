@@ -91,7 +91,7 @@ test('NINGUNO CARGA SOLO CON EL EQUIPO: masero ocioso => equipo en 0; amarrador 
     let st = mkCtx(DEF, { lv, seed }); let sc = jugar(st, [idle, amarrador(), 'cpu', 'cpu']);
     assert.deepEqual(sc.slice(0, 2), [0, 0], `lv${lv} s${seed}: masero ocioso => nada para amarrar`); assert.ok(gana(st).puestos[0] === 2 && sc[2] + sc[3] >= 8, `lv${lv} s${seed}: gana el rival ${sc}`);
     st = mkCtx(DEF, { lv, seed }); sc = jugar(st, ['cpu', idle, 'cpu', 'cpu']);
-    assert.ok(sc[0] <= 3 && sc[1] === 0, `lv${lv} s${seed}: amarrador ocioso => masero <=3 (${sc})`); assert.equal(gana(st).puestos[0], 2, `lv${lv} s${seed}: pierde`);
+    assert.ok(st.g.vista().st[0][0] <= 3 && sc[0] === st.g.vista().st[0][0] + st.g.vista().turrones[0] && sc[1] === 0, `lv${lv} s${seed}: amarrador ocioso => máximo 3 masas más turrones (${sc})`); assert.equal(gana(st).puestos[0], 2, `lv${lv} s${seed}: pierde`);
     st = mkCtx(DEF, { lv, seed }); sc = jugar(st, [idle, idle, 'cpu', 'cpu']); assert.deepEqual(sc.slice(0, 2), [0, 0]);
   }
 });

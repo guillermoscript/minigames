@@ -350,7 +350,7 @@ FIESTA.LIVE.add('f_perro', {
     var CY = 1.87, DS = 1.05, DOGZ = -1.5, FLY = 0.26, INCL = 0.8, HD = 10;
     var SALIDA = { x: 15, z: 4 }, ENTRA = { x: 14, z: -5 }, ENT = 0.62, STAY = 1.5;
     var COOK = { x: 0.1, y: 0.95, z: -2.5 };
-    var PXS = 2.3, PZ0 = 0.1, PZ1 = 2.4;
+    var PXS = 2.35, PZ0 = -0.05, PZ1 = 2.45;
     var BPM = [138, 154, 174];
     var PAL3 = {
       1: { cielo: ['#5ab8ff', '#cfeeff'], hemi: [0xffffff, 0x9a8a70, 0.55], sol: [0xfff2d8, 0.7], niebla: '#cfeeff', piso: '#d6ccb8', junta: '#aea28c', calle: '#5a5a66', noche: 0 },
@@ -407,7 +407,8 @@ FIESTA.LIVE.add('f_perro', {
         var f = 58, n = ING[k].n;
         formaIcono(x, k, w / 2, 96, 72);
         x.textAlign = 'center'; x.textBaseline = 'middle';
-        do { x.font = 'bold ' + f + 'px "Arial Black", Arial, sans-serif'; f -= 2; } while (x.measureText(n).width > w - 16 && f > 20);
+        if (f > 46) f = 46;                               // todos los nombres del mismo tamaño y dentro de su pote
+        do { x.font = 'bold ' + f + 'px "Arial Black", Arial, sans-serif'; f -= 2; } while (x.measureText(n).width > w - 44 && f > 20);
         x.lineJoin = 'round'; x.lineWidth = 12; x.strokeStyle = '#14101c'; x.fillStyle = '#ffffff';
         x.strokeText(n, w / 2, h - 30); x.fillText(n, w / 2, h - 30);
       });
@@ -422,6 +423,13 @@ FIESTA.LIVE.add('f_perro', {
       var pan = M(new T.CylinderGeometry(0.36, 0.36, 2.3, 8), '#d9984a', { g: 0.04, recibe: true }); pan.rotation.z = Math.PI / 2; pan.scale.set(0.6, 1, 1); pan.position.y = 0.22; g3.add(pan);
       [-1, 1].forEach(function (sz) { var la = M(new T.CylinderGeometry(0.17, 0.17, 2.2, 7), '#f0b868', { g: 0.05 }); la.rotation.z = Math.PI / 2; la.position.set(0, 0.4, sz * 0.27); g3.add(la); });
       var sal = new T.Group(); g3.add(sal);
+      V3.detalle(g3, 'Pan de ajonjolí', function (d) {
+        for(var s=-1;s<=1;s+=2) {
+          d.oval(0xf0b868,-1.1,.4,s*.27,.33,.32,.32);
+          d.oval(0xf0b868,1.1,.4,s*.27,.33,.32,.32);
+          for(var i=-6;i<=6;i++) d.oval(0xffedb9,i*.161,.565,s*(.274+.05*Math.sin(i*3.7)),.084,.028,.041,0,i*.8);
+        }
+      });
       var sc = M(new T.CylinderGeometry(0.17, 0.17, 2.55, 8), '#c4452f', { g: 0.05 }); sc.rotation.z = Math.PI / 2; sc.position.y = 0.44; sal.add(sc);
       [-1, 1].forEach(function (sx) { var pu = M(new T.SphereGeometry(0.17, 8, 6), '#c4452f', { borde: false }); pu.position.set(sx * 1.27, 0.44, 0); sal.add(pu); });
       var slots = [];
@@ -470,6 +478,13 @@ FIESTA.LIVE.add('f_perro', {
       var cu = M(new T.BoxGeometry(6.9, 1.45, 6), '#e8e4dc', { recibe: true, g: 0.015 }); cu.position.y = 1.02; g3.add(cu);
       var fr = M(new T.BoxGeometry(6.94, 0.35, 6.04), '#d9382f', { borde: false, recibe: true }); fr.position.y = 0.5; g3.add(fr);
       var me2 = M(new T.BoxGeometry(7.3, 0.12, 6.4), '#b9c0c8', { recibe: true, g: 0.02 }); me2.position.y = 1.81; g3.add(me2);
+      V3.detalle(g3, 'Mantel de la esquina', function (d) {
+        for(var i=0;i<24;i++) {
+          var x=(i-11.5)*.3;
+          for(var j=0;j<2;j++) d.caja((i+j)%2 ? 0xe43932 : 0xfff3d9,x,1.64-j*.3,3.215,.3,.301,.045);
+          d.oval(i%2 ? 0xe43932 : 0xfff3d9,x,1.2,3.215,.3,.32,.045);
+        }
+      });
       var tex = V3.texturaCanvas(512, 96, function (cx2, w2, h2) {
         cx2.fillStyle = '#d9382f'; cx2.fillRect(0, 0, w2, h2); cx2.fillStyle = '#ffd23f'; cx2.fillRect(8, 8, w2 - 16, h2 - 16);
         cx2.fillStyle = '#d9382f'; cx2.font = 'bold 54px sans-serif'; cx2.textAlign = 'center'; cx2.textBaseline = 'middle'; cx2.fillText('PERROS CALIENTES', w2 / 2, h2 / 2 + 3);
@@ -538,6 +553,7 @@ FIESTA.LIVE.add('f_perro', {
     function rect(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
     /* texto en pastilla/globo → {tex, w, h} en px lógicos. o: sz, fg, bg, bd, mw (ancho máx.), cola (globo con rabito), tr (color del trazo; 0 = sin), pad */
     function hTxt(s, o) {
+      if (typeof conTecla === 'function') s = conTecla(s);
       o = o || {};
       var sz = o.sz || 16, key = s + '|' + sz + '|' + (o.fg || '') + '|' + (o.bg || '') + '|' + (o.mw || 0) + '|' + (o.cola || 0) + '|' + (o.tr === undefined ? '' : o.tr) + '|' + (o.bd || '') + '|' + (o.pad === undefined ? '' : o.pad), r = HC[key];
       if (r) return r;
@@ -614,7 +630,7 @@ FIESTA.LIVE.add('f_perro', {
 
     function montar3D() {
       var T = THREE, pl = PAL3[lv], i;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 40, 110], fov: 32 });
+      var esc = V3.escena({ juego: 'perro', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 40, 110], fov: 32 });
       if (!esc) return null;
       /* música propia: salsa caraqueña de carrito, la menor (i–iv–V–i); se acelera con la hora pico y los últimos segundos */
       var AC = [[57, 60, 64], [50, 53, 57], [52, 56, 59], [57, 60, 64]], MEL = [76, 0, 76, 72, 0, 74, 76, 0, 77, 0, 76, 74, 72, 0, 69, 0, 71, 0, 72, 74, 0, 71, 68, 0, 69, 0, 72, 0, 76, 0, 0, 0];
@@ -664,7 +680,7 @@ FIESTA.LIVE.add('f_perro', {
       var flecha = M(new T.ConeGeometry(0.34, 0.65, 4), '#ffe14d', { g: 0.08, em: '#ffb000', emI: 0.6 }); flecha.rotation.x = Math.PI; S3.add(flecha);
       var D = perro3D(); D.g.position.set(0, CY + 0.1, DOGZ); D.g.scale.setScalar(DS); S3.add(D.g);
       /* el perrero: detrás del mesón, de la cintura para arriba (de pie sobre una tarima escondida en el carrito) */
-      var cook = V3.PJ.crear(asiento(me()).ch || 'tu', { prop: false, escala: 1.35 }), cookW = new T.Group(); cookW.position.set(COOK.x, COOK.y, COOK.z); cookW.add(cook.g); S3.add(cookW);
+      var cook = V3.PJ.crear(asiento(me()).ch || 'tu', { prop: false, escala: 1.35, asiento: me() }), cookW = new T.Group(); cookW.position.set(COOK.x, COOK.y, COOK.z); cookW.add(cook.g); S3.add(cookW);
       var vuelan = [];
       for (i = 0; i < 6; i++) { var vg = ingMalla(i); vg.scale.setScalar(DS * 1.4); vg.visible = false; S3.add(vg); vuelan.push({ g: vg, t0: -9, de: null, a: null, k: i }); }
       /* los clientes: 5 personajes que se turnan (cliente i -> personaje i % 5); el VIP lleva corona */
@@ -800,10 +816,10 @@ FIESTA.LIVE.add('f_perro', {
         if (Math.abs(po.x - dest.x) + Math.abs(po.z - dest.z) > 0.01 && po.hT < 0) { po.hT = t; po.de = { x: po.x, z: po.z }; }
         var hu = po.hT >= 0 ? Math.min(1, (t - po.hT) / 0.45) : 1, arco = 0;
         if (po.hT >= 0) { po.x = po.de.x + (dest.x - po.de.x) * hu; po.z = po.de.z + (dest.z - po.de.z) * hu; arco = Math.sin(hu * Math.PI) * 2.2; if (hu >= 1) { po.hT = -9; po.x = dest.x; po.z = dest.z; } }
-        po.alto += ((on ? 0.45 : 0) - po.alto) * Math.min(1, dt * 14);
+        po.alto += ((on ? 0.16 : 0) - po.alto) * Math.min(1, dt * 14);
         po.bump = Math.max(0, po.bump - dt * 3.5); po.shake = Math.max(0, po.shake - dt * 2.2);
-        po.g.position.set(po.x, CY + po.alto + arco + po.bump * 0.18 + (on ? Math.sin(t * 6) * 0.06 : 0), po.z);
-        po.g.rotation.y = on ? Math.sin(t * 3) * 0.25 : arco * 2;
+        po.g.position.set(po.x, CY + po.alto + arco + po.bump * 0.18 + (on ? Math.abs(Math.sin(t * 6)) * 0.07 : 0), po.z);
+        po.g.rotation.y = arco * 2;
         po.g.rotation.z = po.shake > 0 ? Math.sin(t * 45) * 0.16 * po.shake : 0;
         po.g.scale.set(1 + po.bump * 0.12, 1 - po.bump * 0.16, 1 + po.bump * 0.12);
         po.aro.position.set(dest.x, CY + 0.03, dest.z); po.guia.position.set(dest.x, CY + 0.025, dest.z);
@@ -814,7 +830,7 @@ FIESTA.LIVE.add('f_perro', {
         var pg = V.potes[i], sg2 = pg.g.userData.sign, hl = pg.g.userData.halo, s5 = casillaDe(pg.k), sel5 = sel[m] === s5, obj5 = s5 === objetivo;
         pg.guia.material.opacity = obj5 ? 0.35 + 0.35 * Math.abs(Math.sin(t * 6)) : 0;
         hl.visible = sel5 || obj5; hl.material.color.set(sel5 ? '#ffe14d' : '#ffffff'); hl.material.opacity = sel5 ? 1 : 0.5 + 0.4 * Math.abs(Math.sin(t * 7));
-        sg2.scale.setScalar(sel5 ? 1.18 + Math.sin(t * 8) * 0.04 : obj5 ? 1.08 + Math.sin(t * 8) * 0.03 : 1);
+        sg2.scale.setScalar(sel5 ? 1.04 + Math.sin(t * 8) * 0.015 : obj5 ? 1.02 + Math.sin(t * 8) * 0.03 : 1);
         sg2.rotation.x = -0.95 + (obj5 ? Math.sin(t * 8) * 0.07 : 0);
         pg.g.userData.ic.material.color.set(oscuro && !sel5 ? '#1a1a26' : '#ffffff');
       }
@@ -828,8 +844,8 @@ FIESTA.LIVE.add('f_perro', {
       }
       /* flecha sobre el pote elegido */
       var sp2 = sel[m] >= 0 ? binPos(sel[m]) : null;
-      V.flecha.visible = !!sp2 && ord[m] < NC;
-      if (sp2) V.flecha.position.set(sp2.x, CY + 2.9 + Math.sin(t * 7) * 0.15, sp2.z);
+      V.flecha.visible = !!sp2 && ord[m] < NC && sel[m] < 3;                                // en la fila de adelante taparía el nombre del pote de atrás: ahí basta el halo
+      if (sp2) V.flecha.position.set(sp2.x, CY + 2.25 + Math.sin(t * 7) * 0.1, sp2.z - 0.5);
       V.flecha.rotation.y = t * 2;
       /* los ingredientes en vuelo */
       for (k = 0; k < 6; k++) {
@@ -1095,7 +1111,16 @@ FIESTA.LIVE.add('f_perro', {
           reglasTiempo(q2, now);
           var e = c.eje(q2);
           if (espejoOn(now)) e = { x: -e.x, y: e.y };
-          if (e.x * e.x + e.y * e.y >= DEADZ * DEADZ) sel[q2] = slotDe(e);
+          if (e.x * e.x + e.y * e.y >= DEADZ * DEADZ) {
+            // Evitar saltos de pote por temblores del pulgar en la frontera entre dos zonas.
+            var antes = sel[q2], nuevo = slotDe(e);
+            if (antes >= 0) {
+              var col = Math.abs(Math.abs(e.x) - .38) < .045 ? antes % 3 : nuevo % 3;
+              var fila = Math.abs(e.y + .38) < .045 ? Math.floor(antes / 3) : Math.floor(nuevo / 3);
+              nuevo = fila * 3 + col;
+            }
+            sel[q2] = nuevo;
+          }
           var ka = c.tap(q2, 'a'), kb = c.tap(q2, 'b'), u;
           for (u = 0; u < kb; u++) chu(q2, now);
           for (u = 0; u < ka; u++) agrega(q2, now);
@@ -1129,6 +1154,12 @@ FIESTA.LIVE.add('f_perro', {
       alCpu: function (q2) { cpuT[q2] = -1; sel[q2] = -1; },
       alHum: function (q2, o) { if (o) adopta(q2, o); sel[q2] = -1; },
 
+      estadoA: function (p) {
+        var t = c.ahora();
+        if (mal[p]) return { texto: '—' };
+        if (ord[p] >= NC || !llegado(ord[p], t)) return { texto: 'ESPERA' };
+        return { texto: sel[p] < 0 ? 'APUNTA' : ING[lay[sel[p]]].n };
+      },
       scores: function () { var out = [], q2; for (q2 = 0; q2 < n; q2++) out.push(pts[q2] | 0); return out; },
       done: function () { for (var q2 = 0; q2 < n; q2++) if (ord[q2] < NC) return false; return true; },
       hudChip: function (q2) { return pts[q2] + ' pts'; },

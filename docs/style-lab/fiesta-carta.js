@@ -53,6 +53,25 @@ function stickDe(dx, dy, radio, muerta) {
 }
 // controles: vw = ancho lógico de la vista (≥800), vh = 600. `vertical` = el 800×600 va en caja (compacto y vw≈800): los pads van en la
 // franja de abajo (y>470). Cada rect {x,y,w,h} de «zona» es donde cuenta el pulgar; el círculo es solo lo que se ve.
+const ACCIONES = {
+  f_bombita: ['EMBESTIR'], f_chocones: ['TURBO'], f_futbolito: ['PASE / TIRO', 'SALTAR'],
+  f_perro: ['SERVIR', '¡CHU!'], f_abuela: ['ARRIBA', 'ABAJO'], f_mecate: ['SALTAR'],
+  f_cerro: ['SALTAR'], f_bombillo: ['SALTAR'], f_chancla: ['CUBRIRSE'], f_cotufas: ['EMBESTIR'],
+  f_harina: ['AGARRAR'], f_bolas: ['CARGAR'], f_cola: ['AVANZAR'], f_vagon: ['EMPUJAR'],
+  f_tequeno: ['COCINAR'], f_cuerda: ['AL RITMO'], f_mudanza: ['LEVANTAR'], f_toro: ['AGARRAR']
+};
+const POR_ROL = {
+  f_patilla: ['LANZAR', 'ESQUIVAR'], f_alcabala: ['¡ALTO!', 'AGACHARSE'],
+  f_bono: ['SALTAR', 'GOLPEAR'], f_guaya: ['SOLTAR', 'SALTAR'], f_silbon: ['SILBAR', 'LINTERNA']
+};
+function acciones(id, c) {
+  if (POR_ROL[id]) return [POR_ROL[id][c.yo === c.solo ? 0 : 1]];
+  if (id === 'f_cava' || id === 'f_hallacas') {
+    const primero = !c.equipos || c.equipos.indexOf(c.equipos[c.yo]) === c.yo;
+    return id === 'f_cava' ? [primero ? 'LANZAR' : 'ESPANTAR'] : [primero ? 'AMASAR' : 'AMARRAR', 'AYUDAR'];
+  }
+  return ACCIONES[id] || [];
+}
 function layoutPads(vw, vh, compacto, def) {
   vh = vh || DH; def = def || {};
   const izq = (DW - vw) / 2, der = izq + vw, vertical = !!compacto && vw <= DW + 1, grande = compacto ? 1.2 : 1;
@@ -92,10 +111,10 @@ function layoutTarjeta(vw, vh, compacto) {
 }
 // HUD de juego (franja de 64 px): n fichas + barra de tiempo en la base. NO invade y>=64.
 function layoutHud(vw, n) {
-  const izq = (DW - vw) / 2, pad = 6, ancho = vw - pad * 2, w = Math.min(196, Math.floor((ancho - pad * (n - 1)) / Math.max(1, n))), tot = w * n + pad * (n - 1);
-  const x0 = izq + (vw - tot) / 2, chips = [];
+  const izq = (DW - vw) / 2, pad = 6, reloj = 46, ancho = vw - pad * 2 - reloj, w = Math.min(190, Math.floor((ancho - pad * (n - 1)) / Math.max(1, n))), tot = w * n + pad * (n - 1);
+  const x0 = izq + (vw - tot - reloj) / 2, chips = [];
   for (let i = 0; i < n; i++) chips.push({ x: x0 + i * (w + pad), y: 3, w: w, h: 46 });
-  return { izq: izq, chips: chips, barra: { x: x0, y: 52, w: tot - 34, h: 9 }, num: { x: x0 + tot - 16, y: 56 }, y1: HUDH };
+  return { izq: izq, chips: chips, barra: { x: x0, y: 52, w: tot, h: 9 }, num: { x: x0 + tot + 26, y: 29 }, y1: HUDH };
 }
 // podio: orden por puesto (empates: por equipo y asiento), con sus pagos y puntajes. res = board.mj.res; mj = board.mj
 // Formatos de equipo (M3-TEAMS DM3-8): `lados` = [{eq, miembros, rank, pago, sc}] (2v2: azul y rojo, sc = suma del equipo; 1v3: el solo y el trío, sc = null
@@ -284,7 +303,11 @@ function crear(opts) {
   C.mover = function (x, y, abajo) { C.ptr.x = x; C.ptr.y = y; if (abajo !== undefined) C.ptr.abajo = !!abajo; };
   const dentro = (r, x, y) => r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
   const enCirculo = (c, x, y, k) => c && (x - c.x) * (x - c.x) + (y - c.y) * (y - c.y) <= (c.r * (k || 1)) * (c.r * (k || 1));
+  // Con teclado sobran los pads: se enseñan las teclas. Con dedos vuelven solos. Sin matchMedia (pruebas) se asume toque.
+  const grueso = () => { try { return typeof matchMedia !== 'function' || matchMedia('(any-pointer: coarse)').matches; } catch (e) { return true; } };
+  let conTeclas = !grueso() || (typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches), tTecla = null;
   C.down = function (id, x, y) {
+    if (grueso() && !(typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches)) conTeclas = false;
     C.mover(x, y, true);
     const b = B.hit(x, y);
     if (b && /^(listo|practica|volvi|salir)$/.test(b.id) && !b.off) { dedos[id] = { k: 'btn', id: b.id }; return true; }
@@ -342,6 +365,7 @@ function crear(opts) {
     if (abajo && prac && sess && code === 'KeyP') { boton('practica'); return true; }
     if (!k) return false;
     if (!inp) return true;
+    if (abajo) conTeclas = true;
     if (k.b) { if (abajo) inp.down(k.b); else inp.up(k.b); return true; }
     teclas[k.e] = abajo ? 1 : 0;
     inp.axis(teclas.r - teclas.l, teclas.d - teclas.u);
@@ -454,47 +478,132 @@ function crear(opts) {
     }
   }
 
+  // Atardecer en la costa. Las siluetas quedan en los márgenes de la tarjeta.
+  function costa(izq, der, t) {
+    const w = der - izq, mar = 362;
+    if (typeof wash !== 'function') return fondo(izq, der, '#24205d', '#162957');
+    wash(izq, 0, w, mar, '#24205d', '#fb797c');
+    wash(izq, mar, w, DH - mar, '#24b8c2', '#162957');
+    const sol = izq + w * .12;
+    ell(sol, mar - 34, 33, 33, '#ffe697', 0);
+    for (let i = 0; i < 13; i++) {
+      const x = sol + 9 * Math.sin(i * 2.4 + t), r = 30 - i * 1.8;
+      line([[x - r, mar + 5 + i * 5], [x + r, mar + 5 + i * 5]], 2, '#fff1aa');
+    }
+    for (let i = 0; i < 36; i++) {
+      const x = izq + ((i * 131) % w), y = 375 + i * 37 % 211 + Math.sin(t * 2 + i) * 2;
+      line([[x, y], [x + 13 + i % 19, y]], 2, i % 3 ? '#49b4c6' : '#9df2df');
+    }
+    for (const lado of [1, -1]) {
+      const edge = lado === 1 ? izq : der;
+      const X = u => edge + u * lado;
+      poly([[edge, mar], [edge, 307], [X(75), 324], [X(94), 315], [X(190), mar]], '#50467c', 0);
+      poly([[edge, mar], [edge, 326], [X(79), 342], [X(129), mar]], '#302f60', 0);
+      const x = X(Math.min(78, w * .072)), y = lado === 1 ? 206 : 185;
+      const tinta = '#171d46';
+      poly([[edge, 500], [X(10), 321], [x, y], [X(25), 327], [X(28), 500]], tinta, 0);
+      for (const [dx, dy] of [[-90, 38], [-78, -21], [-34, -67], [28, -62], [83, -21], [84, 34], [39, 72]]) {
+        const u = dx * lado, v = dy + 3 * Math.sin(t + dx), h = Math.abs(dx) * .32;
+        poly([[x,y], [x + u * .36 - 8, y + v * .45 - h - 9], [x + u * .74, y + v * .7 - h],
+          [x + u, y + v], [x + u * .58 + 7, y + v * .55 - h + 14]], tinta, 0);
+      }
+      ell(x, y, 11, 9, tinta, 0);
+      poly([[edge, 440], [X(118), 466], [X(w * .42), DH], [edge, DH]], tinta, 0);
+    }
+    guirnalda(izq, der, 7, t);
+  }
+
   /* ── tarjeta de instrucciones ── */
   function dibujarTarjeta(vm, mj, sn, izq, der, vw, comp, yoIdx) {
     const t = tnow(), S = vm.S, d = D(), L = layoutTarjeta(vw, DH, comp), g = sess ? sess.def : null, cx = L.cx;
     ultLayout = null;
-    fondo(izq, der, '#1f1b3d', '#3a2a6e'); guirnalda(izq, der, 8, t);
+    F.tarjetaSinTrama = true;
+    costa(izq, der, t);
     const fs = comp ? 1.22 : 1, name = g ? g.name : String((mj.cola[mj.i] || {}).g || '').replace(/^f_/, '').toUpperCase();
-    d.caja(L.titulo.x, L.titulo.y + 6, L.titulo.w, L.titulo.h - 6, '#3fb0ff', 16, 4);
-    T(name, cx, L.titulo.y + 6 + (L.titulo.h - 6) / 2 + 1, 34 * fs, '#fffdf2', L.titulo.w - 24);
+    const titulo = L.titulo, dur = sess && sess.c.dur || g && g.dur;
+    const reloj = dur && titulo.w > 440 ? 94 : 0;
+    rr(titulo.x, 12, titulo.w, 50, 16, '#161b42', 3);
+    rr(titulo.x + 14, 22, 6, 30, 3, '#4ce9cb', 0);
+    T(name, cx - reloj / 2 + 6, 38, 31 * fs, '#fffdf2', titulo.w - 52 - reloj, true);
+    if (reloj) {
+      const x = titulo.x + titulo.w - 50;
+      rr(x - 40, 21, 79, 32, 12, '#ffe079', 0);
+      ell(x - 24, 37, 9, 9, '#fff8de', 2);
+      line([[x - 24, 31], [x - 24, 37], [x - 20, 39]], 2, INKC);
+      T(Math.ceil(dur) + ' s', x + 10, 38, 17, INKC, 47, true);
+    }
     const sm = mj.rel ? '¡RELÁMPAGO ' + (mj.i + 1) + '/' + mj.cola.length + '!' : textoFormato(mj, vm.yo, (s) => nomCorto(nom(S, s)).toUpperCase());
     // objetivo y cómo se gana (en un 1v3, con el texto del rol de quien mira)
     const car = g ? cartaParaRol(g.carta, mj, vm.yo) : { obj: '', gana: '', como: {}, demos: [] }, O = L.objetivo, gy = O.y + Math.round(O.h * .5), gh = O.h - Math.round(O.h * .5) - 8;
     d.caja(O.x, O.y, O.w, O.h, '#fffdf2', 14, 4);
-    TLf('EL RETO', O.x + 14, O.y + 18, 14 * fs, '#3fb0ff', 120, true);
-    const fo = ajustar(car.obj, 20 * fs, O.w - 28, 2);
-    fo.lines.forEach((ln, i) => TLf(ln, O.x + 14, O.y + 42 + i * fo.size * 1.2, fo.size, INKC, O.w - 28, true));
-    rr(O.x + 8, gy, O.w - 16, gh, 10, '#ffe9a8', 3);
-    TLf('¡CÓMO SE GANA!', O.x + 18, gy + 14, 13 * fs, '#c0392b', 160, true);
-    const fg = ajustar(car.gana, 15 * fs, O.w - 40, 3, gh - 24);
-    fg.lines.forEach((ln, i) => TLf(ln, O.x + 18, gy + 14 + (i + 1) * fg.size * 1.22 + 3, fg.size, INKC, O.w - 40, true));
+    rr(O.x + 10, O.y + 6, 92, 22, 8, '#244090', 0);
+    T('EL RETO', O.x + 56, O.y + 17, 14, '#fffdf2', 80, true);
+    const fo = ajustar(car.obj, 18 * fs, O.w - 28, 3, gy - O.y - 30);
+    fo.lines.forEach((ln, i) => TLf(ln, O.x + 14, O.y + 29 + (i + .5) * fo.size * 1.2, fo.size, INKC, O.w - 28, true));
+    rr(O.x + 8, gy, O.w - 16, gh, 10, '#ffebaf', 0);
+    TLf('CÓMO GANAR', O.x + 18, gy + 14, 13 * fs, '#913327', 160, true);
+    const fg = ajustar(car.gana, 15 * fs, O.w - 40, 3, gh - 23);
+    fg.lines.forEach((ln, i) => TLf(ln, O.x + 18, gy + 23 + (i + .5) * fg.size * 1.2, fg.size, INKC, O.w - 40, true));
     // controles: táctil | teclado + demo
+    const jugador = sess && sess.c;
+    const primerPuesto = jugador && jugador.equipos && jugador.equipos.indexOf(jugador.equipos[jugador.yo]) === jugador.yo;
+    const como = Object.assign({}, car.como);
+    if (sess && sess.id === 'f_hallacas') {
+      como.tactil = primerPuesto ? 'Mantén A, suelta en verde. Sigue la flecha. B ayuda.' : 'Mueve el guiso. A suelta y ata al ritmo. B ayuda.';
+      como.teclado = primerPuesto ? 'Espacio para la masa. Flechas para el onoto. Shift ayuda.' : 'Flechas para el guiso. Espacio para atar. Shift ayuda.';
+    }
+    if (sess && sess.id === 'f_cava') como.tactil = primerPuesto ? 'Apunta y pulsa A cuando el aro cruce la cava.' : 'Mueve la cava. Pulsa A para espantar o patear.';
+    if (sess && sess.id === 'f_futbolito') {
+      como.tactil = 'A pasa o barre. Mantén y suelta para tirar. B salta.';
+      como.teclado = 'WASD mueve. Espacio pasa o carga el tiro. Shift salta.';
+    }
     const CT = L.controles;
     d.caja(CT.x, CT.y, CT.w, CT.h, '#fffdf2', 14, 4);
     const cw = CT.w / 2, dm = (car.demos && car.demos[0]) || null;
-    TLf('TÁCTIL', CT.x + 12, CT.y + 18, 13 * fs, '#3fb0ff', 100, true);
-    TLf('TECLADO', CT.x + cw + 12, CT.y + 18, 13 * fs, '#3fb0ff', 100, true);
-    demo(dm ? dm.id : '', CT.x + cw / 2, CT.y + 58, 1, t, false, g, dm);
-    demo(dm ? dm.id : '', CT.x + cw * 1.5, CT.y + 66, 1, t, true, g, dm);
+    ['TÁCTIL', 'TECLADO'].forEach((label, i) => {
+      const x = CT.x + cw * (i + .5);
+      rr(x - cw * .38, CT.y + 6, cw * .76, 22, 9, i ? '#dce4ff' : '#a9f4e3', 0);
+      T(label, x, CT.y + 17, 13 * fs, '#19244d', cw * .68, true);
+    });
+    // Las demos personalizadas tienen tamaños distintos. Reserva una franja independiente del texto.
+    [false, true].forEach((teclado) => {
+      const x = CT.x + cw * (teclado ? 1.5 : .5), y = CT.y + 63;
+      ctx.save();
+      ctx.translate(x, y);
+      const escala = Math.min(.7, (cw - 12) / 190);
+      ctx.scale(escala, escala);
+      demo(dm ? dm.id : '', 0, 0, 1, t, teclado, g, dm);
+      ctx.restore();
+    });
     [['tactil', cw / 2], ['teclado', cw * 1.5]].forEach((q) => {
-      const f = ajustar((car.como && car.como[q[0]]) || '', 14 * fs, cw - 16, 2);
-      f.lines.forEach((ln, i) => T(ln, CT.x + q[1], CT.y + 102 * (comp ? 1.1 : 1) + i * f.size * 1.2, f.size, INKC, cw - 14, true));
+      const f = ajustar(como[q[0]] || '', 14 * fs, cw - 16, 3, CT.h - 132);
+      f.lines.forEach((ln, i) => T(ln, CT.x + q[1], CT.y + 99 + (i + .5) * f.size * 1.2, f.size, INKC, cw - 14, true));
     });
     line([[CT.x + cw, CT.y + 26], [CT.x + cw, CT.y + 126 * (comp ? 1.1 : 1)]], 2, '#cfc9e6');
-    if (dm && dm.txt) { const f = ajustar(dm.txt, 12 * fs, CT.w - 24, 2); f.lines.forEach((ln, i, a) => T(ln, CT.x + CT.w / 2, CT.y + CT.h - 10 - (a.length - 1 - i) * f.size * 1.2, f.size, '#6b6785', CT.w - 24, true)); }
+    if (dm && dm.txt) {
+      const f = ajustar(dm.txt, 13 * fs, CT.w - 26, 2, 30);
+      rr(CT.x + 5, CT.y + CT.h - 35, CT.w - 10, 31, 9, '#e6ecff', 0);
+      f.lines.forEach((ln, i, a) => T(ln, CT.x + CT.w / 2, CT.y + CT.h - 19 + (i - (a.length - 1) / 2) * f.size * 1.15, f.size, '#283d77', CT.w - 24, true));
+    }
     // retratos con ✓ (las CPU nunca bloquean: no llevan marca)
     const listos = {}; Object.keys(mj.listos || {}).forEach((s) => { listos[s] = 1; }); if (sess) Object.keys(sess.listos || {}).forEach((s) => { listos[s] = 1; });
-    const as = mj.as, hc = comp ? 84 : 76, sep = Math.min(hc * 2, L.retratos.w / as.length), ry = L.retratos.y + 28 + hc * .5;
-    T(sm, cx, L.retratos.y + 8, 22 * fs, '#ffe14d', L.retratos.w - 80);
+    const as = mj.as, sep = Math.min(163, (L.retratos.w - (emb ? 0 : 90)) / as.length);
+    const hc = Math.min(comp ? 74 : 82, sep * .73), ry = L.retratos.y + 106;
+    const ancho = Math.min(L.retratos.w - 90, medir(sm, 19) + 60);
+    rr(cx - ancho / 2, L.retratos.y + 6, ancho, 34, 15, '#1b214e', 2);
+    T(sm, cx, L.retratos.y + 23, 19, '#ffe14d', ancho - 20, true);
     as.forEach((s, j) => {
       const x = cx + (j - (as.length - 1) / 2) * sep, p = S.pj[s] || {}, cpu = p.cpu, eq = mj.tipo === '2v2' || mj.tipo === '1v3' ? (mj.eq[0].indexOf(s) >= 0 ? 0 : 1) : null;
-      d.dibujaPj(p.ch, x, ry, hc, { animo: listos[s] ? 'celebrar' : 'esperar', t: t + j, gris: cpu === 'afk', sombra: true });
-      d.placa(x, ry + hc * .72, nomCorto(nom(S, s)), p.ch, { equipo: eq, cpu: cpu, w: Math.min(sep - 6, 150) });
+      const propio = s === vm.yo, radio = Math.min(hc * .66, sep * .46);
+      ell(x, ry + hc * .88, radio * .94, 8, '#144774', 0);
+      if (propio) {
+        const halo = radio + 5 + 2 * Math.sin(t * 4);
+        ell(x, ry + 7, halo, halo, '#fff2a1', 0);
+      }
+      ell(x, ry + 7, radio, radio, propio ? '#ffe14d' : eq === null ? idCh(p.ch).col : K.COL_EQ[eq], 3);
+      ell(x, ry + 7, radio - 5, radio - 5, '#202946', 0);
+      d.dibujaPj(p.ch, x, ry, hc, { clip: { x: x - radio, y: ry - radio, w: radio * 2, h: radio + hc * .72 }, animo: listos[s] ? 'celebrar' : 'esperar', t: t + j, gris: cpu === 'afk', sombra: true });
+      d.placa(x, ry + hc * .72, propio ? 'TÚ · ' + nomCorto(nom(S, s)) : nomCorto(nom(S, s)), p.ch, { equipo: eq, cpu: cpu, w: Math.min(sep - 6, 150) });
       if (listos[s]) { ell(x + hc * .46, ry - hc * .42, 13, 13, '#5cff7a', 3); T('✓', x + hc * .46, ry - hc * .42 + 1, 17, INKC, 16, true); }
     });
     // anillo de tiempo + botones
@@ -506,8 +615,11 @@ function crear(opts) {
     const ptr = C.ptr, mio = yoIdx >= 0, yoListo = !!listos[vm.yo], afk = mio && S.pj[vm.yo] && S.pj[vm.yo].cpu === 'afk';
     if (afk) d.boton(B, { id: 'volvi', x: L.volvi.x, y: L.volvi.y, w: L.volvi.w, h: L.volvi.h, label: '¡YA VOLVÍ!', size: 28 * fs, fill: '#ff8a3d' }, ptr);
     if (mio) {
-      d.boton(B, { id: 'practica', x: L.practica.x, y: L.practica.y, w: L.practica.w, h: L.practica.h, label: emb ? 'PRACTICAR' : 'PRÁCTICA', size: 24 * fs, fill: '#ffffff', key: 'KeyP' }, ptr);
-      d.boton(B, { id: 'listo', x: L.listo.x, y: L.listo.y, w: L.listo.w, h: L.listo.h, label: yoListo ? '¡Listo! esperando…' : '¡LISTO!', size: 30 * fs, fill: yoListo ? '#c9c4dd' : '#5cff7a', off: yoListo || afk, key: ['Space', 'Enter'] }, ptr);
+      d.boton(B, { id: 'practica', x: L.practica.x, y: L.practica.y, w: L.practica.w, h: L.practica.h, label: emb ? 'PRACTICAR' : 'PRÁCTICA', size: 22 * fs, sub: 'Ensayo sin puntos', subSize: 13, fill: '#fff7df', key: 'KeyP',
+        icon: (x, y, r) => { ell(x, y, r * .8, r * .8, '#33478a', 0); T('↻', x, y, r * 1.3, '#fffdf2', r * 1.4, true); } }, ptr);
+      d.boton(B, { id: 'listo', x: L.listo.x, y: L.listo.y, w: L.listo.w, h: L.listo.h, label: yoListo ? '¡Listo! esperando…' : '¡LISTO!', size: 28 * fs, sub: yoListo ? 'Faltan otros jugadores' : emb ? 'Empezar la ronda' : 'Confirmar que estás listo', subSize: 14,
+        icon: (x, y, r) => { poly([[x - r * .45, y - r * .66], [x + r * .62, y], [x - r * .45, y + r * .66]], '#16304a', 0); },
+        fill: yoListo ? '#c9c4dd' : '#53f1bd', off: yoListo || afk, key: ['Space', 'Enter'] }, ptr);
     } else T('Mirando el minijuego…', cx, L.listo.y + L.listo.h / 2, 24, '#fffdf2', L.W, true);
   }
 
@@ -553,9 +665,16 @@ function crear(opts) {
     const d = D(), p = prac, L = layoutPads(vw, DH, comp, def());
     tPrac += dt;
     if (dt > 0 || !libre) p.update(dt);
+    if (F.V3) { F.V3.final = null; F.V3.prisa = 1; F.V3.teclas = conTeclas; }
     p.draw();
+    if (F.V3) F.V3.encima = false;
     ultLayout = L;
-    dibujarHudFicha(vm, p.hud(), izq, vw, comp, true);
+    const ph = p.hud();
+    // Los botones de ensayo ocupan ambos extremos. Centrar las fichas en el hueco disponible.
+    if (!libre && vw < 900) {
+      const mio = ph.items.find(it => it.yo);
+      dibujarHudFicha(vm, Object.assign({}, ph, { items: mio ? [mio] : ph.items }), izq, vw, comp, true);
+    } else dibujarHudFicha(vm, ph, izq, libre ? vw : vw - 290, comp, true);
     if (!libre) {
       d.boton(B, { id: 'practica', x: izq + 6, y: 6, w: 132, h: 40, label: '← SALIR', size: 18, fill: '#ffffff' }, C.ptr);
       d.boton(B, { id: 'listo', x: izq + vw - 138, y: 6, w: 132, h: 40, label: '¡LISTO!', size: 20, fill: '#5cff7a' }, C.ptr);
@@ -573,8 +692,15 @@ function crear(opts) {
   function dibujarJuego(vm, f, dt, izq, der, vw, comp, yoIdx) {
     const d = D(), cx = (izq + der) / 2;
     if (!sess) return;
-    sess.draw();
-    const h = sess.hud(), L = layoutPads(vw, DH, comp, def());
+    const inicio = sess.cuenta();
+    const h = sess.hud(), L = layoutPads(vw, DH, comp, def()), final = f === 'fin' ? resultado(h) : null;
+    if (F.V3) {
+      F.V3.teclas = conTeclas;
+      F.V3.entrada = inicio && inicio.n ? (inicio.n - inicio.frac) / 3 : 0;
+      F.V3.final = final && !final.empate ? { t: tFase, ganan: final.ganan } : null;      // la cámara busca a quien ganó
+      F.V3.prisa = f === 'juego' && !inicio && h.dur > 14 && h.quedan <= 10 ? 1.2 : 1;     // la música aprieta al final
+    }
+    ctx.save(); try { sess.draw(); } finally { ctx.restore(); if (F.V3) { F.V3.entrada = 0; F.V3.encima = false; } }
     ultLayout = yoIdx >= 0 ? L : null;
     dibujarHudFicha(vm, h, izq, vw, comp, false);
     const S = vm.S, mio = yoIdx >= 0 && sess.c.mio(yoIdx), afk = yoIdx >= 0 && !mio && S.pj[vm.yo] && S.pj[vm.yo].cpu === 'afk';
@@ -585,40 +711,97 @@ function crear(opts) {
       const c = sess.cuenta();
       if (c) {
         if (c.n !== ultCuenta) { ultCuenta = c.n; try { d.sonido(c.n === 0 ? 'empezar' : 'cuenta'); } catch (e) {} if (c.n === 0 && typeof navigator !== 'undefined' && navigator.vibrate) { try { navigator.vibrate(40); } catch (e) {} } }
-        const pop = 1 + .55 * (1 - Math.min(1, c.frac * 3)), txtC = c.n === 0 ? (emb ? '¡DALE!' : '¡YA!') : String(c.n);
-        ctx.save(); ctx.globalAlpha = c.n === 0 ? 1 - Math.max(0, (c.frac - .6) / .4) : 1;
-        Tp(txtC, cx, 280, (c.n === 0 ? 120 : 190) * pop, c.n === 0 ? '#5cff7a' : '#ffe14d', 520);
+        // Un número grande que cae, rebota y se va: se lee desde lejos y no deja nada tapando a los jugadores.
+        const txtC = c.n === 0 ? (emb ? '¡DALE!' : '¡YA!') : String(c.n), u = clamp01(c.frac), golpe = Math.min(1, u / .16);
+        const pop = golpe < 1 ? 1.75 - .75 * golpe : 1 + .1 * Math.sin(Math.min(1, (u - .16) / .22) * Math.PI);
+        const fuera = c.n === 0 ? clamp01((u - .62) / .38) : clamp01((u - .74) / .26);
+        ctx.save();
+        const queda = 1 - fuera * fuera;
+        if (queda < .06) { /* ya se fue */ } else if (c.n === 0) Tp(txtC, cx, 236, 104 * pop * queda, '#62ffc2', Math.min(vw - 30, 620));
+        else Tp(txtC, cx, 236, 138 * pop * queda, ['#ffe14d', '#ff5c5c', '#ff9a3d', '#ffe14d'][c.n] || '#ffe14d', 300);
         ctx.restore();
       }
-    }
-    if (f === 'fin') {
-      const pop = Math.min(1, tFase * 5), cx2 = cx;
-      ctx.save(); ctx.globalAlpha = .35 * pop; rr(izq, 0, vw, DH, 0, '#14101c', 0); ctx.restore();
-      Tp('¡SE ACABÓ!', cx2, 280, 86 * (.6 + .4 * pop), '#ffe14d', Math.min(vw - 40, 640));
-    }
+    } else if (f === 'juego' && h.dur > 8 && h.quedan > 0 && h.quedan <= 5 && !h.over) {
+      // los últimos 5 segundos se cuentan en grande, translúcidos y arriba para no estorbar
+      const q = Math.ceil(h.quedan), u = 1 - (q - h.quedan), lat = clamp01(u);
+      if (q !== ultFinal) { ultFinal = q; try { d.sonido('cuenta'); } catch (e) {} }
+      ctx.save(); ctx.globalAlpha = .25 + .55 * lat; Tp(String(q), cx, 116, 62 + 26 * lat * lat, q <= 3 ? '#ff5c5c' : '#ffe14d', 160); ctx.restore();
+    } else ultFinal = 0;
+    if (f === 'fin') dibujarFinal(final, h, izq, vw, cx);
   }
 
+  /* ── final: «¡SE ACABÓ!», la cámara va al ganador y se dice quién fue ── */
+  function resultado(h) {
+    const v = sess && sess.verdict, pl = v && v.pl; if (!pl || !pl.length) return { ganan: [], empate: true, sabe: false };
+    const ganan = []; pl.forEach((x, i) => { if (x === 1) ganan.push(i); });
+    return { ganan: ganan, empate: !ganan.length || (ganan.length === pl.length && pl.length > 1), sabe: true };
+  }
+  function dibujarFinal(r, h, izq, vw, cx) {
+    const t = tFase, pop = Math.min(1, t * 5), sale = r.sabe ? clamp01((t - .75) / .25) : 0;
+    if (sale < 1) {
+      ctx.save(); ctx.globalAlpha = .28 * pop * (1 - sale); rr(izq, 0, vw, DH, 0, '#14101c', 0); ctx.restore();
+      ctx.save(); ctx.globalAlpha = 1 - sale; Tp('¡SE ACABÓ!', cx, 280, 86 * (.6 + .4 * pop) * (1 + .25 * sale), '#ffe14d', Math.min(vw - 40, 640)); ctx.restore();
+    }
+    if (!r.sabe || t < .95) return;
+    const e = clamp01((t - .95) / .3), reb = 1 + .18 * Math.sin(e * Math.PI), it = r.ganan.map((i) => h.items.filter((x) => x.i === i)[0]).filter(Boolean), yo = it.some((x) => x.yo);
+    let s = '¡EMPATE!', col = '#fffdf2';
+    if (!r.empate && it.length) {
+      col = it.length === 1 ? idCh(it[0].ch).col : '#ffe14d';
+      if (yo) s = it.length > 1 ? '¡GANARON!' : '¡GANASTE!';
+      else if (h.tipo === '2v2') s = '¡GANA EL ' + (it[0].team === 1 ? 'ROJO' : 'AZUL') + '!';
+      else if (h.tipo === '1v3') s = it.length > 1 ? '¡GANA EL TRÍO!' : '¡GANA EL SOLO!';
+      else s = it.length > 1 ? '¡GANAN ' + it.length + '!' : '¡GANA ' + nomCorto(String(it[0].name || it[0].id)).toUpperCase() + '!';
+      if (h.tipo === '2v2') col = K.COL_EQ[it[0].team === 1 ? 1 : 0];
+    }
+    if (!sonoFinal) { sonoFinal = true; try { D().sonido(r.empate ? 'cuenta' : yo ? 'ganar' : 'perder'); } catch (x) {} }
+    if (!r.empate) confeti(izq, vw, t - .95);
+    ctx.save(); ctx.globalAlpha = .8 * e; rr(izq, 470, vw, 92, 0, '#14182f', 0); rr(izq, 470, vw, 5, 0, col, 0); rr(izq, 557, vw, 5, 0, col, 0); ctx.restore();
+    ctx.save(); ctx.globalAlpha = e; Tp(s, cx, 516, 60 * reb, yo ? '#ffe14d' : col, Math.min(vw - 40, 700)); ctx.restore();
+  }
+
+  let marcadorSesion = null, cambios = [], ultFinal = 0, sonoFinal = false;
   function dibujarHudFicha(vm, h, izq, vw, comp, prc) {
     if (PXon()) return hudPx(h, vw);
     const d = D(), n = h.items.length, H = layoutHud(vw, n), surv = def().clase === 'survival', equipos = h.tipo === '2v2' || h.tipo === '1v3';
-    ctx.save(); ctx.globalAlpha = .62; rr(H.izq, 0, vw, HUDH - 2, 0, '#14101c', 0); ctx.restore();
+    ctx.save(); ctx.globalAlpha = .82; rr(H.barra.x - 6, 0, H.barra.w + 60, HUDH - 2, 12, '#101632', 0); ctx.restore();
+    const referencia = prc ? prac && prac.sess : sess;
+    if (marcadorSesion !== referencia) { marcadorSesion = referencia; cambios = []; sonoFinal = false; }
     // con equipos las fichas van juntas por bando (el solo / equipo azul primero), no por asiento
     const orden = equipos ? h.items.slice().sort((a, b) => (a.team - b.team) || (a.i - b.i)) : h.items;
+    let lider = -1;
+    if (!surv && !equipos && n > 1 && !prc) {
+      const alto = Math.max.apply(null, h.items.map((x) => +x.sc || 0)), ls = h.items.filter((x) => (+x.sc || 0) === alto);
+      if (alto > 0 && ls.length === 1) lider = ls[0].i;
+    }
     orden.forEach((it, i) => {
       const c = H.chips[i], id = idCh(it.ch), dead = surv && !it.vivo;
-      rr(c.x, c.y, c.w, c.h, 12, dead ? '#5a5668' : id.col, it.yo ? 4 : 2.5);
-      rr(c.x + 4, c.y + c.h * .55, c.w - 8, c.h * .38, 8, dead ? '#3a3648' : id.col2, 0);
-      if (equipos) rr(c.x + 2, c.y + 2, 8, c.h - 4, 4, K.COL_EQ[it.team === 1 ? 1 : 0], 1.5);
+      const accent = dead ? '#736d89' : equipos ? K.COL_EQ[it.team === 1 ? 1 : 0] : id.col;
+      rr(c.x, c.y, c.w, c.h, 11, it.yo ? '#ffe14d' : accent, 2);
+      rr(c.x + 3, c.y + 3, c.w - 6, c.h - 6, 8, dead ? '#302f42' : '#202946', 0);
+      rr(c.x + 3, c.y + 3, 39, c.h - 6, 8, accent, 0);
       d.retrato(it.ch, c.x + 25, c.y + 22, 34, { clip: { x: c.x + 5, y: c.y + 3, w: 40, h: c.h - 6 }, gris: dead });
       const tag = it.caido ? 'sin señal' : it.mate ? (it.cpu ? 'PANA·CPU' : 'PANA') : h.tipo === '1v3' && it.rol === 'solo' ? (it.cpu ? 'SOLO·CPU' : 'SOLO') : it.cpu ? 'CPU' : '';
-      TLf(nomCorto(String(it.name || it.id)).toUpperCase().slice(0, 9), c.x + 48, c.y + 14, 12, '#fffdf2', c.w - 54, true);
+      const nm = nomCorto(String(it.name || it.id)).toUpperCase();
+      TLf(it.yo ? (nm === 'TÚ' || nm === 'TU' ? 'TÚ' : 'TÚ · ' + nm) : nm.slice(0, 9), c.x + 48, c.y + 14, 13, it.yo ? '#ffe14d' : '#fffdf2', c.w - 54, true);
       // lo que enseña la ficha: el texto del juego (hudChip) manda; si no, 2v2 = marcador del EQUIPO y el resto el puntaje propio
       const val = surv ? (it.vivo ? 'VIVO' : 'FUERA') : (it.txt !== undefined && it.txt !== null ? it.txt : String(h.tipo === '2v2' && it.tsc !== undefined ? it.tsc : it.sc));
+      const anterior = cambios[it.i];
+      if (!anterior || anterior.val !== val) cambios[it.i] = { val, desde: anterior ? h.gt : -10 };
+      const pulso = clamp01(1 - (h.gt - cambios[it.i].desde) / .48);
+      if (pulso > 0 && h.gt >= 0) {
+        ctx.save(); ctx.globalAlpha = pulso * .4;
+        rr(c.x + 43, c.y + 23, c.w - 48, 19, 6, dead ? '#ff5375' : '#58ffe2', 0);
+        ctx.restore();
+      }
       if (tag) {   // el rótulo y el valor comparten renglón: si no caben en una ficha angosta (móvil vertical), «PANA·CPU» pasa a «PANA»
         const libre = c.w - 54 - medir(val, 15) - 4;
         const tg = medir(tag, 10) > libre && tag.indexOf('·') > 0 ? tag.split('·')[0] : tag;
         const tz = medir(tg, 10) > libre ? Math.max(7, Math.floor(10 * libre / Math.max(1, medir(tg, 10)))) : 10;   // último recurso: letra más chica antes que cortar el rótulo
         TLf(tg, c.x + 48, c.y + 36, tz, '#ffe14d', Math.max(20, libre + 2), true);
+      }
+      if (it.i === lider) {   // corona del que va ganando
+        const kx = c.x + 12, ky = c.y + 5 + Math.sin(h.gt * 4) * 1.2;
+        poly([[kx - 9, ky + 6], [kx - 10, ky - 6], [kx - 4.5, ky - 1], [kx, ky - 8], [kx + 4.5, ky - 1], [kx + 10, ky - 6], [kx + 9, ky + 6]], '#ffd23f', 2);
       }
       TLf(val, tag ? c.x + c.w - 6 - medir(val, 15) : c.x + 48, tag ? c.y + 34 : c.y + 34, tag ? 15 : 17, dead ? '#c9c4dd' : '#fffdf2', c.w - 54, true);
     });
@@ -626,7 +809,12 @@ function crear(opts) {
     const b = H.barra, fr = clamp01(h.quedan / Math.max(1, h.dur));
     rr(b.x, b.y, b.w, b.h, 4, '#14101c', 2);
     if (fr > .01) rr(b.x + 2, b.y + 2, (b.w - 4) * fr, b.h - 4, 3, fr > .5 ? '#5cff7a' : fr > .2 ? '#ffe14d' : '#ff4d5e', 0);
-    if (h.fase === 'juego' || h.fase === 'fin') T(String(Math.ceil(h.quedan)), H.num.x, H.num.y, 15, '#fffdf2', 30, true);
+    if (h.fase === 'juego' || h.fase === 'fin') {
+      const urgent = h.quedan > 0 && h.quedan <= 5 && !h.over;
+      const nx = H.num.x, ny = H.num.y, late = urgent ? h.quedan % 1 : 0;
+      ell(nx, ny, 21 + 3 * late, 21 + 3 * late, urgent ? '#ba254b' : '#1a2344', 3);
+      T(String(Math.ceil(h.quedan)), nx, ny + 1, 23 + 4 * late, urgent ? '#fffdf2' : '#ffe14d', 34, true);
+    }
   }
 
   /* ── HUD en pixel (prueba de estilo): fichas como los paneles del tablero de Margarita, retrato de cabeza y fuente 3x5 ── */
@@ -681,13 +869,32 @@ function crear(opts) {
   function L0izq() { return (DW - (typeof GAME_VIEW !== 'undefined' && GAME_VIEW ? GAME_VIEW.width : DW)) / 2; }
   function dibujarPads(L, vm) {
     const col = (vm.S && vm.S.pj && vm.S.pj[vm.yo] && vm.S.pj[vm.yo].ch ? idCh(vm.S.pj[vm.yo].ch).col : '#ffe14d');
+    const partida = prac && prac.sess || sess;
+    const nombres = partida ? acciones(partida.id, partida.c) : [];
+    const estado = partida && partida.g && partida.g.estadoA && partida.c.yo >= 0
+      ? partida.g.estadoA(partida.c.yo) : null;
     const pad = (c, label, id, pres) => {
-      ctx.save(); ctx.globalAlpha = pres ? .95 : .62;
-      ell(c.x, c.y, c.r, c.r, pres ? '#ffffff' : col, 4); ctx.restore();
-      T(label, c.x, c.y + 1, c.r * .8, INKC, c.r * 1.5, true);
+      const r = c.r * (pres ? .77 : .83), y = c.y + (pres ? 3 : -2);
+      ctx.save(); ctx.globalAlpha = pres ? .98 : .78;
+      ell(c.x, c.y + 3, r, r, '#11152d', 3);
+      ell(c.x, y, r, r, pres ? '#ffffff' : label === 'A' ? '#47efd3' : '#ffba54', 3);
+      ell(c.x, y, r - 6, r - 6, '#1a2344', 0);
+      const info = label === 'A' && estado;
+      const accion = info && info.texto || nombres[label === 'A' ? 0 : 1];
+      const espera = info && info.seg > 0;
+      if (espera) D().anillo(c.x, y, r - 2, clamp01(1 - info.seg / info.total), 4);
+      T(espera ? info.seg.toFixed(1) : label, c.x, y - (accion ? r * .12 : 0), r * (espera ? .53 : .84), '#ffffff', r * 1.48, true);
+      if (accion) {
+        const w = Math.min(c.r * 2, Math.max(54, medir(accion, 12) + 12));
+        rr(c.x - w / 2, y + r * .42, w, 18, 7, '#11152d', 0);
+        T(accion, c.x, y + r * .42 + 9, 12, espera || label === 'B' ? '#ffca76' : '#6dffe4', w - 6, true);
+      }
+      ctx.restore();
       B.add({ id: id, x: c.x - c.r, y: c.y - c.r, w: c.r * 2, h: c.r * 2, pad: true });
     };
-    const dA = Object.keys(dedos).some((k) => dedos[k].k === 'a'), dB = Object.keys(dedos).some((k) => dedos[k].k === 'b');
+    const activo = b => Object.keys(dedos).some(k => dedos[k].k === b) ||
+      (partida && partida.c.yo >= 0 && partida.c.held && partida.c.held(partida.c.yo, b));
+    const dA = activo('a'), dB = activo('b');
     if (PXon()) {                                                   // los mismos botones de toque; solo cambia el dibujo
       padsPx(L, vm, col, dA, dB);
       B.add({ id: 'pad_a', x: L.a.x - L.a.r, y: L.a.y - L.a.r, w: L.a.r * 2, h: L.a.r * 2, pad: true });
@@ -695,15 +902,55 @@ function crear(opts) {
       if (L.stick) B.add({ id: 'stick', x: L.stick.x - L.stick.r, y: L.stick.y - L.stick.r, w: L.stick.r * 2, h: L.stick.r * 2, pad: true });
       return;
     }
+    if (conTeclas) return dibujarTeclas(L, nombres, estado, dA, dB, partida);
     pad(L.a, 'A', 'pad_a', dA);
     if (L.b) pad(L.b, 'B', 'pad_b', dB);
     if (L.stick) {
-      const s = stickAct, bx = s ? s.ox : L.stick.x, by = s ? s.oy : L.stick.y, v = s ? stickDe(s.x - s.ox, s.y - s.oy) : { x: 0, y: 0 };
-      ctx.save(); ctx.globalAlpha = s ? .9 : .5;
-      ell(bx, by, L.stick.r, L.stick.r, 'rgba(255,255,255,.55)', 3);
+      const s = stickAct, bx = s ? s.ox : L.stick.x, by = s ? s.oy : L.stick.y, v = s ? stickDe(s.x - s.ox, s.y - s.oy) : stickDe(teclas.r - teclas.l, teclas.d - teclas.u, 1);
+      ctx.save(); ctx.globalAlpha = s || v.x || v.y ? .9 : .55;
+      ell(bx, by, L.stick.r, L.stick.r, '#182443', 3);
+      for (let j = 0; j < 4; j++) {
+        const a = j * Math.PI / 2;
+        ell(bx + Math.cos(a) * L.stick.r * .8, by + Math.sin(a) * L.stick.r * .8, 3, 3, '#fffdf2', 0);
+      }
       ell(bx + v.x * L.stick.r * .7, by + v.y * L.stick.r * .7, L.stick.r * .46, L.stick.r * .46, col, 3.5); ctx.restore();
       B.add({ id: 'stick', x: L.stick.x - L.stick.r, y: L.stick.y - L.stick.r, w: L.stick.r * 2, h: L.stick.r * 2, pad: true });
     }
+  }
+
+  /* teclas en pantalla: WASD se desvanece cuando ya jugaste un rato; la acción queda siempre porque enseña si está lista */
+  let teclasDe = null, teclasT = 0;
+  function dibujarTeclas(L, nombres, estado, dA, dB, partida) {
+    const t = tnow(), y0 = 566;
+    if (teclasDe !== partida) { teclasDe = partida; teclasT = t; }
+    const tapa = (x, y, w, s, pres, col) => {
+      rr(x - w / 2, y - 14, w, 32, 8, '#0d1226', 0);
+      rr(x - w / 2, y - 16 + (pres ? 4 : 0), w, 29, 8, pres ? col : '#f4efe0', 2.5);
+      T(s, x, y - 1 + (pres ? 4 : 0), 14, INKC, w - 8, true);
+    };
+    const accion = (x, y0, tecla, w, nombre, pres, col, info) => {
+      const espera = info && info.seg > 0, s = (espera ? info.seg.toFixed(1) + ' s' : info && info.texto || nombre || '').replace(/^B BORRA$/, 'SHIFT BORRA'), wt = Math.max(76, medir(s, 16) + 22), tot = w + wt + 6;
+      const x0 = x - tot;
+      ctx.save(); ctx.globalAlpha = .86;
+      rr(x0 - 8, y0 - 24, tot + 14, 48, 14, '#11152d', 0);
+      if (espera) rr(x0 + w + 6, y0 + 12, Math.max(1, (wt - 12) * clamp01(1 - info.seg / info.total)), 5, 2, col, 0);
+      ctx.restore();
+      tapa(x0 + w / 2, y0, w, tecla, pres, col);
+      T(s, x0 + w + 3 + wt / 2, y0 - (espera ? 3 : 0), 16, espera ? '#b9b6cc' : col, wt - 8, true);
+    };
+    accion(L.der - 18, y0, 'ESPACIO', 78, nombres[0] || 'ACCIÓN', dA, '#6dffe4', estado);
+    if (L.b) accion(L.der - 18, y0 - 54, 'SHIFT', 78, nombres[1] || 'B', dB, '#ffca76', null);      // una sobre otra: el centro de abajo es de los avisos del juego
+    if (L.stick) {
+      const usa = teclas.r || teclas.l || teclas.u || teclas.d, a = usa ? 1 : Math.max(.0, 1 - Math.max(0, t - teclasT - 6) / 1.5), kx = L.izq + 66;
+      if (a > .02 || stickAct) {
+        ctx.save(); ctx.globalAlpha = .9 * Math.max(a, stickAct ? .8 : 0);
+        tapa(kx, y0 - 36, 32, 'W', teclas.u, '#ffe14d'); tapa(kx - 36, y0, 32, 'A', teclas.l, '#ffe14d'); tapa(kx, y0, 32, 'S', teclas.d, '#ffe14d'); tapa(kx + 36, y0, 32, 'D', teclas.r, '#ffe14d');
+        ctx.restore();
+      }
+      B.add({ id: 'stick', x: L.stick.x - L.stick.r, y: L.stick.y - L.stick.r, w: L.stick.r * 2, h: L.stick.r * 2, pad: true });
+    }
+    B.add({ id: 'pad_a', x: L.a.x - L.a.r, y: L.a.y - L.a.r, w: L.a.r * 2, h: L.a.r * 2, pad: true });
+    if (L.b) B.add({ id: 'pad_b', x: L.b.x - L.b.r, y: L.b.y - L.b.r, w: L.b.r * 2, h: L.b.r * 2, pad: true });
   }
 
   /* ── podio ── */
@@ -762,7 +1009,7 @@ function crear(opts) {
   return C;
 }
 
-F.carta = { cartaParaRol: cartaParaRol, tituloPodio: tituloPodio, crear: crear, fase: fase, teclaAInput: teclaAInput, stickDe: stickDe, layoutPads: layoutPads, layoutTarjeta: layoutTarjeta, layoutHud: layoutHud,
+F.carta = { acciones: acciones, cartaParaRol: cartaParaRol, tituloPodio: tituloPodio, crear: crear, fase: fase, teclaAInput: teclaAInput, stickDe: stickDe, layoutPads: layoutPads, layoutTarjeta: layoutTarjeta, layoutHud: layoutHud,
   podioModelo: podioModelo, modeloRuleta: modeloRuleta, textoFormato: textoFormato, KEYS: KEYS, K: K, HUDH: HUDH, FORMATOS: FORMATOS };
 if (typeof module !== 'undefined') module.exports = F.carta;
 })(typeof window !== 'undefined' ? window : globalThis);

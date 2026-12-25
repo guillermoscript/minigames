@@ -123,7 +123,7 @@ FIESTA.LIVE.add('f_futbolito', {
       var j; for (j = 0; j < n; j++) { var o = spawnXY(j), q = st.p[j]; q.x = q4(o.x); q.y = q4(o.y); q.ch = 0; q.kcd = 0; q.jt = 0; q.run = 0; q.stun = 0; q.fh = 0; q.fc = 0; q.ba = 0; q.bb = 0; q.bs = 0; q.tk = 0; q.td = 0; q.tcd = 0; }
       st.b.x = FW / 2; st.b.y = FH / 2; st.b.vx = 0; st.b.vy = 0; st.b.z = 0; st.b.vz = 0;
     }
-    var cpr = []; for (p = 0; p < n; p++) cpr.push({ t: 0, next: 0, tx: FW / 2, ty: FH / 2, mode: 2, ax: 0, ay: 0, lastA: -9, lastB: -9, esq: true, r: c.rngFor('cpu' + p) });
+    var cpr = []; for (p = 0; p < n; p++) cpr.push({ t: 0, next: 0, tx: FW / 2, ty: FH / 2, mode: 2, ax: 0, ay: 0, lastA: -9, lastB: -9, lastP: -9, carga: 0, palo: 1, esq: true, r: c.rngFor('cpu' + p) });
     var asiento = function (pp) { return (c.seats && c.seats[pp]) || { name: 'P' + (pp + 1), color: '#fff', ch: null }; };
     function teamOfSide(sd) { return sd === 0 ? tL : tR; }
     function inMouth(y) { return y >= gl && y <= gl + gw; }
@@ -146,6 +146,18 @@ FIESTA.LIVE.add('f_futbolito', {
       var b = st.b, g0 = unit((side[pp] === 0 ? FW : 0) - b.x, FH / 2 - b.y);
       return unit(ax * (1 - k) + g0.x * k, ay * (1 - k) + g0.y * k);
     }
+    function direccionTiro(pp, am) {
+      var b = st.b, meta = unit((side[pp] === 0 ? FW : 0) - b.x, FH / 2 - b.y);
+      return !am.stick || am.x * meta.x + am.y * meta.y > .2 ? alArco(pp, am.x, am.y, .7) : am;
+    }
+    // Un empujón puede dejar el balón fuera de la cancha cuando ya está saliendo de la pared.
+    function bandas(b) {
+      if (b.y < RB) { b.y = RB; if (b.vy < 0) b.vy *= -BREST; }
+      else if (b.y > FH - RB) { b.y = FH - RB; if (b.vy > 0) b.vy *= -BREST; }
+      if (inMouth(b.y) && b.z <= GOAL_ZMAX) return;
+      if (b.x < RB) { b.x = RB; if (b.vx < 0) b.vx *= -BREST; }
+      else if (b.x > FW - RB) { b.x = FW - RB; if (b.vx > 0) b.vx *= -BREST; }
+    }
     // ch = ticks mantenidos (0 = toque). Si la pelota no está al alcance, falla y deja 6 ticks de enfriamiento.
     function tryKick(pp, ch, sx, sy) {
       var q = st.p[pp], b = st.b, j;
@@ -161,6 +173,8 @@ FIESTA.LIVE.add('f_futbolito', {
           if (j === pp || side[j] !== side[pp]) continue;
           var mx = st.p[j].x - b.x, my = st.p[j].y - b.y, md = Math.sqrt(mx * mx + my * my);
           if (md < PASS_MIN || md > PASS_MAX) continue;
+          // Sin dirección explícita, no convertir un despeje en un pase hacia el propio arco.
+          if (!am.stick && mx * g0.x + my * g0.y < 0) continue;
           var cs = (mx * am.x + my * am.y) / md;
           if (cs > bc) { bc = cs; best = j; }
         }
@@ -172,7 +186,7 @@ FIESTA.LIVE.add('f_futbolito', {
         }
         if (!passed) { k2 = (!am.stick || haciaArco) ? alArco(pp, am.x, am.y, ASSIST) : am; power = KP0; }
       } else {
-        k2 = (!am.stick || haciaArco) ? alArco(pp, am.x, am.y, 0.7) : am;
+        k2 = direccionTiro(pp, am);
         power = SHOTP0 + (ch - PASSCH) * SHOTPS;
         if (ch >= CHMAX) vz = 3.2;                                              // cañonazo: se levanta un poco (se puede cabecear)
       }
@@ -392,7 +406,7 @@ FIESTA.LIVE.add('f_futbolito', {
         var fr = b.z > 0.5 ? AFRIC : enCharco(b.x, b.y) ? 0.95 : BFRIC;
         b.vx *= fr; b.vy *= fr;
         if (b.z > 0 || b.vz > 0) b.vz -= GZ;
-        if (b.z <= 0) { b.z = 0; b.vz = b.vz < -2.2 ? -b.vz * 0.45 : 0; }
+        if (b.z <= 0) { if (b.vz < -2.2) { b.vx *= 0.88; b.vy *= 0.88; } b.z = 0; b.vz = b.vz < -2.2 ? -b.vz * 0.55 : 0; }     // cada bote salta más, pero se come carrera
         if (Math.abs(b.vx) < 0.02) b.vx = 0;
         if (Math.abs(b.vy) < 0.02) b.vy = 0;
         for (oi = 0; oi < n; oi++) {
@@ -409,10 +423,7 @@ FIESTA.LIVE.add('f_futbolito', {
             touch(i2);
           }
         }
-        var alta = b.z > GOAL_ZMAX;
-        if (b.y < RB) { b.y = RB; b.vy = -b.vy * BREST; } else if (b.y > FH - RB) { b.y = FH - RB; b.vy = -b.vy * BREST; }
-        if (b.x < RB && (!inMouth(b.y) || alta)) { b.x = RB; b.vx = -b.vx * BREST; }
-        else if (b.x > FW - RB && (!inMouth(b.y) || alta)) { b.x = FW - RB; b.vx = -b.vx * BREST; }
+        bandas(b);
         var sp2 = Math.sqrt(b.vx * b.vx + b.vy * b.vy); if (sp2 > 14) { b.vx *= 14 / sp2; b.vy *= 14 / sp2; }
       }
       b.x = q4(b.x); b.y = q4(b.y); b.z = q4(Math.max(0, b.z)); b.vx = Math.round(b.vx * 64) / 64; b.vy = Math.round(b.vy * 64) / 64; b.vz = Math.round(b.vz * 64) / 64;
@@ -467,16 +478,16 @@ FIESTA.LIVE.add('f_futbolito', {
     function extrapolaPelota() {
       var lag = lagVista();
       if (lag <= 0.02 || st.pause > 0 || (st.evK === PERRO && st.evC === 1)) return;
-      var b = st.b, t = Math.round(lag * TK), x = b.x, y = b.y, vx = b.vx, vy = b.vy, z = b.z, vz = b.vz;
+      var b = st.b, t = Math.round(lag * TK);
       while (t-- > 0) {
-        x += vx; y += vy; z += vz; var fr = z > 0.5 ? AFRIC : BFRIC; vx *= fr; vy *= fr;
-        if (z > 0 || vz > 0) vz -= GZ;
-        if (z <= 0) { z = 0; vz = vz < -2.2 ? -vz * 0.45 : 0; }
-        if (y < RB) { y = RB; vy = -vy * BREST; } else if (y > FH - RB) { y = FH - RB; vy = -vy * BREST; }
-        if (x < RB && (!inMouth(y) || z > GOAL_ZMAX)) { x = RB; vx = -vx * BREST; } else if (x > FW - RB && (!inMouth(y) || z > GOAL_ZMAX)) { x = FW - RB; vx = -vx * BREST; }
-        if (x < 0 || x > FW) break;                                           // gol: lo confirma el juez
+        b.x += b.vx; b.y += b.vy; b.z += b.vz;
+        var fr = b.z > .5 ? AFRIC : enCharco(b.x, b.y) ? .95 : BFRIC;
+        b.vx *= fr; b.vy *= fr;
+        if (b.z > 0 || b.vz > 0) b.vz -= GZ;
+        if (b.z <= 0) { b.z = 0; b.vz = b.vz < -2.2 ? -b.vz * .45 : 0; }
+        bandas(b);
+        if (b.x < 0 || b.x > FW) break;
       }
-      b.x = x; b.y = y; b.vx = vx; b.vy = vy; b.z = z; b.vz = vz;
     }
     function predict(dt, auth) {
       if (isJudge()) return;
@@ -513,7 +524,7 @@ FIESTA.LIVE.add('f_futbolito', {
       var sc2 = [s0, s1];
       for (i2 = 0; i2 < 2; i2++) if (sc2[i2] > prevSc[i2]) {
         var gp = scr(L, i2 === 0 ? FW : 0, FH / 2), doble = sc2[i2] - prevSc[i2] >= 2;
-        banr(doble ? '¡GOL DOBLE!' : '¡GOOOL!', sideColor(i2), 1.8); shake = 1;
+        banr(doble ? '¡GOL DOBLE!' : '¡GOOOL!', sideColor(i2), 1.8); banner.lado = i2; shake = 1;
         if (v3) gol3D(i2, doble);
         else { SND(1200, 0.3, 'square', 0.1, 400); SPAWN(gp.x, gp.y, 24, 'conf', ['#ffd23f', '#fffdf2', '#ff5c8a', '#4fd06a'], 360, 500, 1.0); }
         if (sc2[1 - i2] + 3 <= sc2[i2] && sc2[i2] >= 3) S('¡EL DUEÑO DE LA PELOTA SE VA PA\' SU CASA!', L.cx, scr(L, 0, 0).y - 20, '#fffdf2');
@@ -577,7 +588,7 @@ FIESTA.LIVE.add('f_futbolito', {
     function ai(pp, dt, api) {
       var S0 = cpr[pp], me = posOf(pp), b = st.b, sk = (c.skill && typeof c.skill[pp] === 'number') ? c.skill[pp] : 0.6, sd = side[pp], j, q = st.p[pp];
       S0.t += dt;
-      if (frozenNow() || q.stun > 0) { api.eje(0, 0); api.hold('a', false); api.hold('b', false); return; }
+      if (frozenNow() || q.stun > 0) { S0.carga = 0; api.eje(0, 0); api.hold('a', false); api.hold('b', false); return; }
       var foe = sd === 0 ? FW : 0, own = sd === 0 ? 0 : FW, dir = sd === 0 ? 1 : -1;
       if (S0.t >= S0.next) {
         S0.next = S0.t + (0.30 - 0.16 * sk) + S0.r.next() * 0.05;
@@ -593,7 +604,7 @@ FIESTA.LIVE.add('f_futbolito', {
           var aimY = FH / 2 + (S0.r.next() * 2 - 1) * gw * 0.32;
           var gx = foe - pbx, gy = aimY - pby, gd = Math.sqrt(gx * gx + gy * gy) || 1; gx /= gd; gy /= gd;
           var D = RP + RB + 3, vx = me.x - pbx, vy = me.y - pby, along = vx * gx + vy * gy, perp = vx * (-gy) + vy * gx;
-          var err = (S0.r.next() * 2 - 1) * (22 - 18 * sk);
+          var err = (S0.r.next() * 2 - 1) * (44 - 44 * sk);
           if (along < -10 && Math.abs(perp) < 60 + 40 * (-along / 80)) { S0.tx = pbx - gx * D + err * (-gy); S0.ty = pby - gy * D + err * gx; }
           else { var sg = perp >= 0 ? 1 : -1; S0.tx = pbx - gx * (D + 24) + (-gy) * sg * 46; S0.ty = pby - gy * (D + 24) + gx * sg * 46; }
           S0.tx = cl(S0.tx, RP, FW - RP); S0.ty = cl(S0.ty, RP, FH - RP);
@@ -623,12 +634,44 @@ FIESTA.LIVE.add('f_futbolito', {
         for (j = 0; j < n; j++) if (side[j] !== sd && st.p[j].stun === 0) { var dj = dist(st.p[j].x, st.p[j].y, me.x, me.y); if (dj < fd && dist(st.p[j].x, st.p[j].y, b.x, b.y) < 45) { fd = dj; fo = j; } }
         if (fo >= 0) { S0.lastA = S0.t; api.eje(st.p[fo].x - me.x, st.p[fo].y - me.y); api.press('a'); return; }
       }
+      /* tiro cargado: mantiene A mientras acompaña la pelota y suelta apuntando al arco; si se la quitan, suelta igual */
+      if (S0.carga > 0) {
+        S0.carga -= dt;
+        if (S0.carga > 0 && S0.mode === 1 && bd < 80) { api.hold('a', true); return; }
+        S0.carga = 0; S0.lastA = S0.t;
+        var ty3 = FH / 2 + S0.palo * gw * 0.3 - b.y, tx3 = foe - b.x, tl3 = Math.sqrt(tx3 * tx3 + ty3 * ty3) || 1;
+        api.eje(tx3 / tl3, ty3 / tl3); return;
+      }
+      if (S0.mode === 1 && bd <= RP + RB + KR - 4 && b.z < 20 && q.kcd === 0 && S0.t - S0.lastP > 0.5) {
+        S0.lastP = S0.t;                                                      // piensa la jugada como mucho dos veces por segundo
+        var ag = c.pers ? c.pers(pp) : 1, falta = (foe - b.x) * dir, presion = 1e9, pana = -1, dp;
+        for (j = 0; j < n; j++) {
+          if (j === pp) continue;
+          if (side[j] === sd) { pana = j; continue; }
+          dp = dist(st.p[j].x, st.p[j].y, b.x, b.y); if (st.p[j].stun === 0 && dp < presion) presion = dp;
+        }
+        if (falta > 90 && falta < FW * 0.4 && presion > 95 && (b.x - me.x) * dir > 4 && S0.r.next() < 0.3 * sk * ag) {   // libre y con arco a la vista: carga
+          S0.carga = 0.2 + 0.1 * S0.r.next(); S0.palo = S0.r.next() < 0.5 ? -1 : 1; api.hold('a', true); return;
+        }
+        if (pana >= 0 && presion < 58 && st.p[pana].stun === 0) {                // apretado: pase al pana si está mejor parado
+          var mdx = st.p[pana].x - b.x, mdy = st.p[pana].y - b.y, md2 = Math.sqrt(mdx * mdx + mdy * mdy) || 1, tapa = false;
+          for (j = 0; j < n; j++) if (side[j] !== sd) {
+            var pr = ((st.p[j].x - b.x) * mdx + (st.p[j].y - b.y) * mdy) / md2, la = Math.abs((st.p[j].x - b.x) * mdy - (st.p[j].y - b.y) * mdx) / md2;
+            if (pr > 10 && pr < md2 && la < 24) tapa = true;
+          }
+          if (!tapa && mdx * dir > -30 && md2 > PASS_MIN && md2 < PASS_MAX && S0.r.next() < 1.2 * sk * sk / ag) { S0.lastA = S0.t; api.eje(mdx / md2, mdy / md2); api.press('a'); return; }
+        }
+      }
       if (bd <= RP + RB + KR - 4 && b.z < 20 && S0.t - S0.lastA > 0.30 + 0.1 * (1 - sk)) {
         var ok;
         if (S0.mode === 1) {                                                  // el tiro sale hacia el arco rival: tolerar el ángulo según la habilidad
           var kx = bdx / (bd || 1), ky = bdy / (bd || 1), tx = foe - b.x, ty = FH / 2 - b.y, tl2 = Math.sqrt(tx * tx + ty * ty) || 1;
           ok = (kx * tx / tl2 + ky * ty / tl2) > (0.72 - 0.25 * sk);
-          if (ok) api.eje(kx * 0.5 + S0.ax * 0.5, ky * 0.5 + S0.ay * 0.5);    // apunta con el stick (mitad cuerpo→pelota, mitad arco)
+          if (ok) {
+            // Al rematar cerca del arco manda la puntería, al conducir manda más el cuerpo.
+            var peso = .5 + .2 * cl(1 - Math.abs(tx) / (FW * .5), 0, 1);
+            api.eje(kx * (1 - peso) + S0.ax * peso, ky * (1 - peso) + S0.ay * peso);
+          }
         } else { ok = ((b.x - FW / 2) * dir < 40); if (ok) api.eje(0, 0); }   // defendiendo/apoyando: solo despejar si la pelota está de su lado (sin stick: sale con ayuda al arco)
         if (ok) { S0.lastA = S0.t; api.press('a'); }
       }
@@ -679,7 +722,7 @@ FIESTA.LIVE.add('f_futbolito', {
       if (q.stun > 0) for (var e2 = 0; e2 < 3; e2++) ell(x + Math.cos(at * 8 + e2 * 2.1) * 14, y - 70 + Math.sin(at * 8 + e2 * 2.1) * 4, 3, 3, '#ffd23f', 0);   // estrellitas: tumbado
       if (pp === c.yo) poly([[x - 8, y - 92], [x + 8, y - 92], [x, y - 80]], '#ffd23f', 3);
       else if (pana) txt('PANA', x, y - 88, 11, '#fffdf2', 0, true);
-      if (q.ch > PASSCH) { rr(x - 20, y - 76, 40, 8, 3, '#fffdf2', 2.5); rr(x - 19, y - 75, 38 * (q.ch - PASSCH) / (CHMAX - PASSCH), 6, 2, q.ch >= CHMAX ? '#ff5c5c' : '#ffd23f', 0); }
+      if (q.ch > PASSCH) { rr(x - 20, y - 76, 40, 8, 3, '#fffdf2', 2.5); rr(x - 19, y - 75, 38 * (q.ch - PASSCH) / (CHMAX - PASSCH), 6, 2, q.ch >= CHMAX ? '#5cffdb' : '#ffd23f', 0); }
       ctx.restore();
     }
     /* eventos de la calle en 2D (coordenadas de CANCHA) */
@@ -750,7 +793,7 @@ FIESTA.LIVE.add('f_futbolito', {
       rr(cx - 70, y0, 140, 44, 12, '#14101c', 3); rr(cx - 66, y0 + 4, 6, 36, 3, sideColor(0), 0); rr(cx + 60, y0 + 4, 6, 36, 3, sideColor(1), 0);
       txt(String(s0), cx - 34, ym, 34, '#fffdf2', 0, true); txt('-', cx, ym, 28, '#ffd23f', 0, true); txt(String(s1), cx + 34, ym, 34, '#fffdf2', 0, true);
       if (st.gold || (st.k >= regT && s0 === s1)) txt('GOL DE ORO · ' + Math.max(0, Math.ceil((durT - st.k) / TK)) + ' s', cx, y0 + 54, 14, '#ffd23f', 0, true);
-      else { var rest = Math.max(0, Math.ceil((regT - st.k) / TK)); txt(rest + ' s' + (fz === 2 ? ' · ¡GOL x2!' : ''), cx, y0 + 54, fz === 2 ? 14 : 12, fz === 2 ? '#ff5c8a' : '#fffdf2', 0, true); }
+      else { var rest = Math.max(0, Math.ceil((regT - st.k) / TK)); txt(rest + ' s' + (fz === 2 ? ' · ¡GOL x2!' : ''), cx, y0 + 54, fz === 2 ? 14 : 12, fz === 2 ? '#ff5c8a' : '#fffdf2', 0, false); }
     }
     function finJ() { var s0 = teamScore(0), s1 = teamScore(1); return s0 >= GOLES_MAX || s1 >= GOLES_MAX || (st.k >= regT && s0 !== s1) || st.k >= durT; }
     function ganaLado() { var s0 = teamScore(0), s1 = teamScore(1); return s0 > s1 ? 0 : s1 > s0 ? 1 : -1; }
@@ -772,7 +815,7 @@ FIESTA.LIVE.add('f_futbolito', {
     function hsh(i) { var v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }   // ruido fijo para las texturas (no es azar de juego)
     function montar3D() {
       var T = THREE, pl = PAL3[lv], k, i2;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 55, 140], fov: 32 });
+      var esc = V3.escena({ juego: 'futbolito', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 55, 140], fov: 32 });
       if (!esc) return null;
       V3.pista('futbolito', { bpm: 138, acordes: [[52, 55, 59], [57, 60, 64], [54, 59, 63], [52, 55, 59]],      // gaita de furro callejera: i–iv–V–i en Mi menor
         mel: [76, 0, 79, 81, 83, 0, 81, 79, 81, 0, 84, 0, 81, 79, 76, 0, 78, 0, 81, 83, 0, 81, 78, 75, 76, 0, 79, 0, 76, 0, 0, 0] });
@@ -789,6 +832,20 @@ FIESTA.LIVE.add('f_futbolito', {
       }, [16, 10]);
       var piso = new T.Mesh(new T.PlaneGeometry(150, 90), new T.MeshToonMaterial({ map: asf, gradientMap: gm }));
       piso.rotation.x = -Math.PI / 2; piso.receiveShadow = true; S3.add(piso);
+      V3.pintura(S3, x1 - x0, z1 - z0, .009, false);
+      V3.detalle(S3, 'Bancos de la cancha', function (d) {
+        [-1,1].forEach(function (s) {
+          var x=s*4,z=z0-1;
+          for(var i=-1;i<=1;i++) d.caja(0xc87839,x,.52,z+i*.26,3.7,.1,.23);
+          for(var j=-1;j<=1;j+=2) d.caja(0x333956,x+j*1.4,.25,z,.15,.5,.75);
+          d.oval(s>0 ? 0xc53546 : 0x316acc,x,.8,z,1.44,.68,.76);
+          d.aro(0x20243d,x,1.09,z,.44);
+          for(i=0;i<3;i++) {
+            d.tubo(0x4cdbed,x+.96+i*.24,.81,z,.19,.48);
+            d.tubo(0xffffff,x+.96+i*.24,1.09,z,.11,.08);
+          }
+        });
+      });
       /* rayas de tiza: bandas, medio campo, círculo y áreas */
       function raya(cx, cz, w, d) { var m = new T.Mesh(new T.PlaneGeometry(w, d), tn(pl.raya)); m.rotation.x = -Math.PI / 2; m.position.set(cx, .02, cz); m.receiveShadow = true; S3.add(m); }
       var RW = .13, ad = 26 * ESX;
@@ -811,6 +868,19 @@ FIESTA.LIVE.add('f_futbolito', {
           ch.rotation.y = .4 + j * .5; ag.chanclas.push(ch);
         });
         arcos.push(ag);
+        var redBarrio = V3.detalle(S3, 'Malla de portería de barrio' + k, function (d) {
+          // La boca sigue en el plano de las dos chanclas. La malla queda detrás.
+          var largo = zg1-zg0;
+          for(var s=-1;s<=1;s+=2) {
+            d.tubo(0xf9eed5,0,.74,s*largo/2,.095,1.48);
+            d.tubo(col,0,1.36,s*largo/2,.115,.25);
+            d.caja(0xf9eed5,.58,.75,s*largo/2,.085,1.86,.085,.68);
+          }
+          d.caja(0xffeed2,0,1.5,0,.102,.1,largo+.14);
+          for(var i=0;i<=14;i++) d.caja(0xd5dfe6,.58,.75,largo*(i/14-.5),.026,1.86,.026,.68);
+          for(i=1;i<=5;i++) d.caja(0xd5dfe6,1.16*(1-i/6),i*.25,0,.027,.027,largo);
+        });
+        redBarrio.position.set(ax,0,(zg0+zg1)/2); redBarrio.rotation.y = k ? 0 : Math.PI;
       }
       /* aceras con brocal: atrás (casas) y adelante */
       var zA = z0 - 2.7, zB = z1 + 2.2;
@@ -905,7 +975,7 @@ FIESTA.LIVE.add('f_futbolito', {
       /* los jugadores: camisa del color del equipo, aro en el piso */
       var pjs = [];
       for (k = 0; k < n; k++) {
-        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35 }), tcol = sideColor(side[k]);
+        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35, asiento: k }), tcol = sideColor(side[k]);
         pj.color(tcol); S3.add(pj.g);
         var aro = new T.Mesh(new T.RingGeometry(.7, .92, 22), new T.MeshBasicMaterial({ color: new T.Color(tcol), transparent: true, opacity: .85, depthWrite: false }));
         aro.rotation.x = -Math.PI / 2; aro.position.y = .04; S3.add(aro);
@@ -915,9 +985,28 @@ FIESTA.LIVE.add('f_futbolito', {
       var flecha = M(new T.ConeGeometry(.35, .7, 4), '#ffd23f', { g: .1 }); flecha.rotation.x = Math.PI; flecha.visible = false; S3.add(flecha);
       /* la pelota de goma: esfera + franja (para ver que rueda) + sombra redonda + aro claro que la delata detrás de un jugador */
       var bola3 = new T.Group(); S3.add(bola3);
-      var bcu = M(new T.SphereGeometry(BR, 14, 10), '#ff6a4d', { g: .06 }); bola3.add(bcu);
-      var bfr = new T.Mesh(new T.TorusGeometry(BR * 1.005, .06, 5, 18), tn('#fffdf2')); bola3.add(bfr);
-      var bfr2 = new T.Mesh(new T.TorusGeometry(BR * 1.005, .05, 5, 18), tn('#ffd23f')); bfr2.rotation.y = Math.PI / 2; bola3.add(bfr2);
+      // Proyecta los doce paneles sobre la esfera para que giren con el balón.
+      var cuero = V3.texturaCanvas(256, 128, function (g2, w, h) {
+        var oro = (1 + Math.sqrt(5)) / 2, ejes = [], pix = g2.createImageData(w, h);
+        for (var i = -1; i <= 1; i += 2) for (var j = -1; j <= 1; j += 2) {
+          ejes.push([0, i, j * oro], [i, j * oro, 0], [j * oro, 0, i]);
+        }
+        for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+          var u = (x + .5) * 2 * Math.PI / w, v = (y + .5) * Math.PI / h;
+          var nx = -Math.cos(u) * Math.sin(v), ny = Math.cos(v), nz = Math.sin(u) * Math.sin(v);
+          var uno = -3, dos = -3;
+          for (var k = 0; k < ejes.length; k++) {
+            var e = ejes[k], d = e[0] * nx + e[1] * ny + e[2] * nz;
+            if (d > uno) { dos = uno; uno = d; } else if (d > dos) dos = d;
+          }
+          var color = uno - dos > .62 ? 0x182447 : uno - dos < .035 ? 0xe64a20 : 0xfff9d9;
+          var off = (y * w + x) * 4;
+          pix.data[off] = color >> 16; pix.data[off + 1] = color >> 8 & 255;
+          pix.data[off + 2] = color & 255; pix.data[off + 3] = 255;
+        }
+        g2.putImageData(pix, 0, 0);
+      });
+      var bcu = M(new T.SphereGeometry(BR, 32, 24), null, { mat: new T.MeshToonMaterial({ map: cuero, gradientMap: gm }), g: .05 }); bola3.add(bcu);
       var bsom = new T.Mesh(new T.CircleGeometry(BR * 1.1, 16), new T.MeshBasicMaterial({ color: 0x14101c, transparent: true, opacity: .35, depthWrite: false })); bsom.rotation.x = -Math.PI / 2; bsom.position.y = .03; S3.add(bsom);
       var baro = new T.Mesh(new T.RingGeometry(BR * 1.3, BR * 1.55, 20), new T.MeshBasicMaterial({ color: 0xfffdf2, transparent: true, opacity: .55, depthWrite: false })); baro.rotation.x = -Math.PI / 2; baro.position.y = .035; S3.add(baro);
       /* props de los eventos de la calle (todos miran a +z; se giran hacia donde van) y las marcas de aviso en el piso */
@@ -961,7 +1050,7 @@ FIESTA.LIVE.add('f_futbolito', {
       var aviC = new T.Mesh(new T.CircleGeometry(1, 24), new T.MeshBasicMaterial({ color: 0x5cb8ff, transparent: true, opacity: 0, depthWrite: false })); aviC.rotation.x = -Math.PI / 2; aviC.position.y = .03; aviC.visible = false; S3.add(aviC);
       var part = V3.particulas(esc, 600);
       var cam = { x: 0 };
-      esc.encuadrar(x1 - x0 + 4, z1 - z0 + 6, new T.Vector3(0, .8, 1.2), .8);
+      esc.grupo(.8); esc.encuadrar(x1 - x0 + 4, z1 - z0 + 6, new T.Vector3(0, .8, 1.2), .8);
       return V3.ultimo = { esc: esc, pjs: pjs, flecha: flecha, bola: bola3, bcu: bcu, bsom: bsom, baro: baro, bx: 0, bz: 0, bh: 0, bvh: 0, bvx: 0, bvy: 0, ticT: 0,
         part: part, arcos: arcos, ropas: ropas, hojas: hojas, cables: cables, perro: perro, patas: patas, perroV: 2.2, pub: pub, evs: evs3, aviR: aviR, aviC: aviC, evx: 0, evz: 0, evh: 0,
         ondas: [], cam: cam, silbo: 0, finV: 0, choqueT: 0 };
@@ -1148,17 +1237,32 @@ FIESTA.LIVE.add('f_futbolito', {
         for (k = 0; k < V.pub.length; k++) V.pub[k].fest = 3; }
     }
     function pl3raya() { return PAL3[lv].raya; }
+    function guiaTiro() {
+      var p = c.yo, q = st.p[p], b = st.b;
+      if (!q || st.pause || q.stun || q.kcd || q.jt || b.z > 26 || q.ch <= PASSCH) return;
+      var dx = b.x - q.x, dy = b.y - q.y, alcance = RP + RB + KR;
+      if (dx * dx + dy * dy > alcance * alcance) return;
+      var e = c.eje(p) || {}, dir = direccionTiro(p, apunta(p, e.x || 0, e.y || 0));
+      var carga = (q.ch - PASSCH) / (CHMAX - PASSCH);
+      for (var j = 1; j <= 5; j++) {
+        var dist = 10 + j * (9 + carga * 9), x = b.x + dist * dir.x, y = b.y + dist * dir.y;
+        if (x < 0 || x > FW || y < 0 || y > FH) break;
+        var pt = v3.esc.proyectar(WX(x), .2, WZ(y)), r = j === 5 ? 5 : 3;
+        ell(pt.x, pt.y, r, r, carga >= 1 ? '#5cffdb' : '#ffe14d', 2);
+      }
+    }
     function dibujar3D() {
       var dt = Math.max(0, Math.min(.05, v3T ? at - v3T : 1 / 60)), now = c.ahora(), k, l = lay(), f = l.f, cx = (f.x0 + f.x1) / 2, ml = miLado(); v3T = at;
       if (dt > 0) actualizar3D(dt, now);
       if (now >= 0 && !finJ()) V3.musica('futbolito');
       v3.esc.render(dt);
+      guiaTiro();
       for (k = 0; k < n; k++) {
         var s3 = v3.pjs[k], q = st.p[k], pt = v3.esc.proyectar(s3.x, 0, s3.z + 1.1), pana = c.yo >= 0 && c.yo < n && k !== c.yo && side[k] === side[c.yo];
-        txt(k === c.yo ? 'TÚ' : pana ? 'PANA' : String(asiento(k).name || '').slice(0, 7), pt.x, pt.y, 12, k === c.yo ? '#ffd23f' : sideColor(side[k]) === COL_EQ[0] ? '#bcd4ff' : '#ffc4c4', 0, true);
+        v3.esc.etiqueta(pt, pana ? 'PANA' : String(asiento(k).corto || asiento(k).name || '').slice(0, 8), k === c.yo, null, sideColor(side[k]) === COL_EQ[0] ? '#bcd4ff' : '#ffc4c4');
         if (q.ch > PASSCH) {                                    // barra del tiro cargado sobre la cabeza
           var pb = v3.esc.proyectar(s3.x, 4.1, s3.z), fr = (q.ch - PASSCH) / (CHMAX - PASSCH);
-          rr(pb.x - 20, pb.y - 4, 40, 8, 3, '#fffdf2', 2.5); rr(pb.x - 19, pb.y - 3, 38 * fr, 6, 2, q.ch >= CHMAX ? '#ff5c5c' : '#ffd23f', 0);
+          rr(pb.x - 20, pb.y - 4, 40, 8, 3, '#fffdf2', 2.5); rr(pb.x - 19, pb.y - 3, 38 * fr, 6, 2, q.ch >= CHMAX ? '#5cffdb' : '#ffd23f', 0);
         }
       }
       if (ml >= 0) {                                            // «TU ARCO» sobre el propio y, al arrancar, a dónde patear
@@ -1168,7 +1272,10 @@ FIESTA.LIVE.add('f_futbolito', {
       }
       marcador(cx, 74);
       if (st.evT >= 0 && st.evK > 0 && st.evT < EV_W[st.evK] && st.evK !== VECINA) { var pc = v3.esc.proyectar(WX(st.evA), 1.5, st.evK === MOTO || st.evK === RASPA || st.evK === PERRO ? WZ(FH / 2) : WZ(st.evB)); txt('¡!', cl(pc.x, f.x0 + 20, f.x1 - 20), pc.y, 26, EV_COL[st.evK], 0, true); }
-      if (bannerT > 0 && banner) { var pz = 1 + Math.sin(at * 16) * 0.06; txt(banner.s, cx, 300, Math.min(40, 0.1 * (f.x1 - f.x0) + 6) * pz, banner.col, 0, true); }
+      if (bannerT > 0 && banner) {
+        var autor = banner.lado === undefined ? '' : banner.lado === ml ? 'TU EQUIPO' : teamOfSide(banner.lado) === 1 ? 'ROJO' : 'AZUL';
+        v3.esc.aviso(cx, autor ? 225 : 163, banner.s + (autor ? ' · ' + autor : ''), banner.col, bannerT);
+      }
       if (now >= -0.4 && now < 2 && !c.practica) txt('¡A LA PELOTA!', cx, 150, 22, '#fffdf2', 0, true);
     }
     function draw() {
@@ -1185,6 +1292,14 @@ FIESTA.LIVE.add('f_futbolito', {
     return {
       update: update, draw: draw, ai: ai,
       step: step, pack: pack, unpack: load, restore: load, lerp: lerp, predict: predict,
+      estadoA: function (p) {
+        var q = st.p[p], b = st.b;
+        if (q.jt > 0) return { texto: 'CHILENA' };
+        if (q.ch > PASSCH) return { texto: q.ch >= CHMAX ? '¡SUELTA!' : 'CARGANDO' };
+        if (st.pause || q.stun) return null;
+        if (dist(q.x, q.y, b.x, b.y) <= RP + RB + KR && b.z <= 26) return { texto: 'PASE / TIRO' };
+        return { texto: 'BARRER', seg: q.tcd / TK, total: TKCD / TK };
+      },
       scores: function () { var a = [], i2; for (i2 = 0; i2 < n; i2++) a.push(st.gs[i2]); return a; },
       done: function () {
         var s0 = teamScore(0), s1 = teamScore(1);

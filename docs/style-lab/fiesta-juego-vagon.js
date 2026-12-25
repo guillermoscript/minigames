@@ -359,7 +359,9 @@ FIESTA.LIVE.add('f_vagon', {
         else if (q.ag) { q.vx = 0; q.vy = 0; }
         else {
           var sl = q.wind > 0 ? WIND_SLOW : 1;
-          q.vx += (ex * SPD * sl - q.vx) * ACC; q.vy += (ey * SPD * sl - q.vy) * ACC;
+          // Al empujar contra la inercia se clavan los pies para frenar.
+          var agarre = ex * q.vx + ey * q.vy < -1 ? ACC * 1.28 : ACC;
+          q.vx += (ex * SPD * sl - q.vx) * agarre; q.vy += (ey * SPD * sl - q.vy) * agarre;
           if (len > 0.2 && q.wind === 0) q.face = faceOf(ex, ey);
           if (len > 0.5 && q.wind === 0 && q.ag2 === 0) {                                // empujar CONTRA un tubo o el puesto libre = agarrarse
             for (var a = 1; a <= 5; a++) {
@@ -562,7 +564,7 @@ FIESTA.LIVE.add('f_vagon', {
         mp.x += (ta.x - mp.x) * u; mp.y += (ta.y - mp.y) * u; mp.vx = ta.vx; mp.vy = ta.vy;
       } else {
         var e = c.eje(c.yo) || { x: 0, y: 0 }, ax = +e.x || 0, ay = +e.y || 0, len = Math.sqrt(ax * ax + ay * ay); if (len > 1) { ax /= len; ay /= len; }
-        var sl = (a.wind > 0 || charge > 0) ? WIND_SLOW : 1, kk = 1 - Math.pow(1 - ACC, f);
+        var sl = (a.wind > 0 || charge > 0) ? WIND_SLOW : 1, kk = 1 - Math.pow(1 - (ax * mp.vx + ay * mp.vy < -1 ? ACC * 1.28 : ACC), f);
         var kv0 = kVista(), dd = doorAt(kv0), mf = marea(dd, mp.x, mp.y, kv0);
         mp.vx += (ax * SPD * sl - mp.vx) * kk + mf.x * f; mp.vy += (ay * SPD * sl - mp.vy) * kk + mf.y * f;
         mp.x += mp.vx * f; mp.y += mp.vy * f;
@@ -720,7 +722,7 @@ FIESTA.LIVE.add('f_vagon', {
         var al = S0.gx === undefined ? 0 : (tdx * S0.gx + tdy * S0.gy) / td;
         var ok = false;
         if (S0.mode === 1) ok = td < R_HIT - 10 && al > 0.45 + 0.4 * sk;                   // la CPU buena solo empuja bien alineada hacia la puerta
-        else if (S0.mode === 0 && sd >= 0) ok = td < R_HIT - 14 && al > 0.8 && S0.r.next() < 0.04 + 0.04 * sk;
+        else if (S0.mode === 0 && sd >= 0) ok = td < R_HIT - 14 && al > 0.8 && S0.r.next() < (0.04 + 0.04 * sk) * (c.pers ? c.pers(pp) : 1);
         if (ok) { S0.lastA = S0.t; api.press('a'); }
       }
     }
@@ -1023,7 +1025,7 @@ FIESTA.LIVE.add('f_vagon', {
     }
     function montar3D() {
       var T = THREE, pl = PAL3[lv], k, j, sd;
-      var esc = V3.escena({ fondo: V3.cielo(pl.fondo[0], pl.fondo[1]), niebla: [pl.niebla, 60, 140], fov: 32 });
+      var esc = V3.escena({ juego: 'vagon', fondo: V3.cielo(pl.fondo[0], pl.fondo[1]), niebla: [pl.niebla, 60, 140], fov: 32 });
       if (!esc) return null;
       // salsa caraqueña de hora pico: i–iv–V–i en La menor, montuno en la melodía
       V3.pista('vagon', { bpm: 150, acordes: [[57, 60, 64], [62, 65, 69], [64, 68, 71], [57, 60, 64]],
@@ -1044,6 +1046,16 @@ FIESTA.LIVE.add('f_vagon', {
       plano(LW, ZIN * 2, new T.MeshToonMaterial({ map: gran, gradientMap: GM }), (X0 + X1) / 2, 0, 0);
       var goma = V3.texturaCanvas(64, 64, function (x, w, h) { x.fillStyle = pal.pasillo; x.fillRect(0, 0, w, h); x.fillStyle = V3.oscurecer(pal.pasillo, .8); for (var i = 0; i < 8; i++) x.fillRect(i * 8, 0, 3, h); }, [40, 1]);
       plano(LW - .4, 52 * ESZ, new T.MeshToonMaterial({ map: goma, gradientMap: GM }), (X0 + X1) / 2, .012, 0);
+      V3.detalle(vag, 'Umbrales del metro', function (d) {
+        for(var i=0;i<DOORS.length;i++) {
+          var x=WX(DOORS[i]),w=WX(DW)-WX(0);
+          for(var s=-1;s<=1;s+=2) {
+            var z=s*(ZIN-.38);
+            d.caja(0xffbc28,x,.032,z,w,.03,.62);
+            for(var j=1;j<12;j++) d.caja(0x333443,x+w*(j/12-.5),.056,z,w/25,.02,.57,0,s*.45);
+          }
+        }
+      });
       caja(LW + .2, .7, ZIN * 2 + 1, V3.oscurecer(pal.casco, .7), (X0 + X1) / 2, -.36, 0, { g: .015 });          // el chasis
       /* paredes: la de allá completa (ventanas, publicidad, franja naranja); la de acá cortada a la altura de la cadera */
       var xs = [X0], puertas = [[], []], lamparas = [[], []];
@@ -1072,6 +1084,15 @@ FIESTA.LIVE.add('f_vagon', {
           var pI = caja(dw / 2, hd, .12, '#b8bcc8', dx - dw / 4, hd / 2, zi - sg * .1, { g: .03 }), pD = caja(dw / 2, hd, .12, '#b8bcc8', dx + dw / 4, hd / 2, zi - sg * .1, { g: .03 });
           if (full) { caja(dw / 2 - .5, 1.4, .02, pl.vidrio, 0, .6, -sg * .07, { borde: false }, pI); caja(dw / 2 - .5, 1.4, .02, pl.vidrio, 0, .6, -sg * .07, { borde: false }, pD); }
           puertas[sd].push({ i: pI, d: pD, x: dx, w: dw });
+          if (full) {
+            var panel = V3.detalle(pI, 'Puerta del metro', function (d) {
+              d.caja(0x29354a,dw/4-.066,0,.084,.096,hd,.04);
+              d.caja(0xf29a33,0,-.39,.082,dw/2,.149,.04);
+              d.caja(0x344055,dw/4-.284,-.12,.124,.12,.31,.06);
+              for(var i=-2;i<=2;i++) d.caja(0xfbb422,i*.26,-hd/2+.155,.09,.133,.237,.04,-.42);
+            });
+            var espejo = panel.clone(); espejo.scale.x = -1; pD.add(espejo);
+          }
           var lm = new T.Mesh(new T.BoxGeometry(.7, .26, .14), new T.MeshBasicMaterial({ color: 0x5a5a6a }));
           lm.position.set(dx, full ? 4.3 : 1.35, zi - sg * .12); vag.add(lm); V3.borde(lm, .06);
           if (!full) caja(.12, 1.2, .12, '#2a2a34', dx, .65, zi + sg * .1, { borde: false });
@@ -1200,7 +1221,7 @@ FIESTA.LIVE.add('f_vagon', {
       /* los jugadores */
       var pjs = [], gEst = new T.OctahedronGeometry(.16, 0), mEst = new T.MeshBasicMaterial({ color: 0xffd23f });
       for (k = 0; k < n; k++) {
-        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.3 }); vag.add(pj.g);
+        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.3, asiento: k }); vag.add(pj.g);
         var aro = new T.Mesh(new T.RingGeometry(.95, 1.18, 24), new T.MeshBasicMaterial({ color: colorDe(k), transparent: true, opacity: .85, depthWrite: false }));
         aro.rotation.x = -Math.PI / 2; aro.scale.set(1, 1.15, 1); vag.add(aro);
         var cRing = new T.Mesh(new T.RingGeometry(.93, 1, 40), new T.MeshBasicMaterial({ color: 0xfffdf2, transparent: true, opacity: .8, depthWrite: false })), cDisc = new T.Mesh(new T.CircleGeometry(.93, 32), new T.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: .16, depthWrite: false }));
@@ -1211,8 +1232,8 @@ FIESTA.LIVE.add('f_vagon', {
       }
       var flecha = M(new T.ConeGeometry(.35, .7, 4), '#ffd23f', { g: .1 }); flecha.rotation.x = Math.PI; flecha.visible = false; vag.add(flecha);
       var part = V3.particulas(esc, 600);
-      var cam = { z: 1.2 };
-      esc.encuadrar(LW + 1, 16, new T.Vector3(0, 1.2, cam.z), .9);
+      var cam = { z: .3 };
+      esc.grupo(.84); esc.encuadrar(LW + 1, 14.5, new T.Vector3(0, 1.2, cam.z), .9);
       return { esc: esc, vag: vag, pjs: pjs, part: part, puertas: puertas, lamparas: lamparas, haz: haz, chev: chev, rojo: rojo, sentados: sentados, correas: correas, luces: luces,
         tubosAg: tubosAg, brk: brk, NP: NP, pts: pts, puesto: puesto, CR: CR, mus: mus, tam: tam, TAPS: TAPS, olaB: olaB, olaL: olaL, mRing: mRing, mDisc: mDisc, zzG: zzG, ks: 0, kvLast: -1, olaIdx: -1, dust: 0, luz: 1, hemi0: pl.hemi[2], sol0: pl.sol[1], tubo0: pl.tubo,
         durm: durm, lamps: lamps, plats: plats, vend: vend, flecha: flecha, cam: cam, LW: LW, sw: { a: 0, v: 0 }, roll: 0, ph: -1, ding: -1, fzHit: -1, chisT: 0, carteles: {}, fin: false };
@@ -1519,9 +1540,9 @@ FIESTA.LIVE.add('f_vagon', {
       var yo = c.yo >= 0 && c.yo < n && !st.p[c.yo].sc ? V.pjs[c.yo] : null;
       V.flecha.visible = !!yo; if (yo) V.flecha.position.set(yo.x, 4.3 + Math.abs(Math.sin(t * 4)) * .3, yo.z);
       /* cámara: el vagón entero, corrida un poco hacia el lado que se abre */
-      var cz = ds.ph > 0 ? (ds.side === 0 ? .4 : 2.2) : 1.2;
+      var cz = ds.ph > 0 ? (ds.side === 0 ? -.5 : 1.8) : .3;
       V.cam.z += (cz - V.cam.z) * Math.min(1, dt * 1.5);
-      V.esc.encuadrar(V.LW + 1, 16, new T.Vector3(0, 1.2, V.cam.z), .9);
+      V.esc.encuadrar(V.LW + 1, 14.5, new T.Vector3(0, 1.2, V.cam.z), .9);
     }
     function sobre3(x, y, h) { return v3 ? v3.esc.proyectar(WX(x), h, WZ(y)) : scr(lay(), x, y); }
     function golpe3D(pp, ps, mio) {                          // el empujón le pega a alguien: chispas, ¡PUM! y sacudida
@@ -1540,7 +1561,7 @@ FIESTA.LIVE.add('f_vagon', {
       txt('EN EL VAGÓN: ' + vivos() + ' · ' + rest + ' s', cx, sy0 + 34, 11, '#fffdf2', 0, true);
       var fk = faseK(kv); if (fk > 0) txt(FASE_TXT[fk][0], cx, sy0 + 52, 11 + (fk === 2 ? Math.sin(at * 10) : 0), FASE_TXT[fk][2], 0, true);
       if (bannerT > 0 && banner) { var pz = 1 + Math.sin(at * 16) * 0.05; txt(banner.s, cx, 250, Math.min(30, 0.92 * (f.x1 - f.x0) / (0.8 * banner.s.length + 1)) * pz, banner.col, 0, true); }
-      if (c.ahora() >= -0.4 && c.ahora() < 2.6) txt('¡Sácalos pa\'l andén! A: empujón · contra un tubo: agárrate', cx, 300, Math.min(15, 0.92 * (f.x1 - f.x0) / 30), '#fffdf2', 0, true);
+      if (c.ahora() >= -0.4 && c.ahora() < 2.6) txt('¡Sácalos pa\'l andén! A: empujón · contra un tubo: agárrate', cx, 150, Math.min(15, 0.92 * (f.x1 - f.x0) / 30), '#fffdf2', 0, true);
     }
     function dibujar3D() {
       var dt = Math.max(0, Math.min(.05, v3T ? at - v3T : 1 / 60)), now = c.ahora(), k, pt; v3T = at;
@@ -1552,7 +1573,7 @@ FIESTA.LIVE.add('f_vagon', {
         var q = st.p[k], s3 = v3.pjs[k];
         if (q.sc) { if (s3.fuera && s3.pj.g.visible && at - s3.fuera.t0 > .6) { pt = v3.esc.proyectar(s3.x, 3.4, s3.z); txt('¡ESPÉRENME!', pt.x, pt.y, 11, '#fffdf2', 0, true); } continue; }
         pt = v3.esc.proyectar(s3.x, 0, s3.z + 1.3);
-        txt(k === c.yo ? 'TÚ' : String(asiento(k).name || '').slice(0, 7), pt.x, pt.y, 12, k === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+        v3.esc.etiqueta(pt, String(asiento(k).corto || asiento(k).name || '').slice(0, 8), k === c.yo);
         var carga = q.wind > 0 || (k === c.yo && charge > 0);
         if (carga) { pt = v3.esc.proyectar(s3.x, 4.4, s3.z); txt('!', pt.x, pt.y, 24, '#ffd23f', 0, true); }
         else if (s3.umbral) { pt = v3.esc.proyectar(s3.x, 4.2, s3.z); txt('¡AY, AY!', pt.x, pt.y, 12, '#fffdf2', 0, true); }
@@ -1626,6 +1647,15 @@ FIESTA.LIVE.add('f_vagon', {
     return {
       update: update, draw: draw, ai: ai,
       step: step, pack: pack, unpack: load, restore: load, lerp: lerp, predict: predict,
+      estadoA: function (p) {
+        var t = c.ahora();
+        var q = st.p[p];
+        if (q.sc) return { texto: 'FUERA' };
+        if (q.ag) return { texto: 'SOLTAR' };
+        if (q.wind) return { texto: '¡VA!' };
+        if (q.stun) return { texto: 'GOLPE', seg: q.stun / TK, total: STUN_HIT / TK };
+        return { texto: 'EMPUJAR', seg: q.cd / TK, total: CD / TK };
+      },
       scores: function () { var a = [], j; for (j = 0; j < n; j++) a.push(st.p[j].sc ? st.p[j].sc : durT + 1); return a; },
       done: function () { return vivos() <= 1; },
       vivo: function (pp) { return vivoP(pp); },

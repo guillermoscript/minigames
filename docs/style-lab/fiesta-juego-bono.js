@@ -1,7 +1,7 @@
 'use strict';
 /* LA FIESTA · EN VIVO · f_bono · ¡SE LE CAE EL BONO!  (1v3, modelo B: dueño + juez)   diseño: docs/mario-party/M4-TEAMS-WAVE2.md (f_bono)
    Afuera del banco. El SOLO acaba de cobrar el bono (30 monedas) y tres bachaqueros lo persiguen con un periódico enrollado.
-   El solo corre algo más rápido (PERILLA.SPD) y salta con A (0,5 s invulnerable, enfriamiento 1,2 s). El trío golpea con A: AVISO visible de 0,35 s
+   El solo corre a velocidad base reducida (PERILLA.SPD) y salta con A (0,5 s invulnerable, enfriamiento 1,2 s). El trío golpea con A: AVISO visible de 0,35 s
    (el periódico se levanta y el círculo del golpe se pinta en el piso), enfriamiento 2 s. Un golpe suelta 2 monedas; DOS golpes en <=0,6 s = SÁNDWICH:
    el segundo suelta 4 (6 en total). El solo recoge las monedas caídas (4,5 s de vida), pero nunca más de la mitad de lo perdido.
 
@@ -40,10 +40,10 @@
 if (typeof window === 'undefined' || !window.FIESTA || !FIESTA.LIVE || FIESTA.LIVE.get('f_bono')) return;
 
 /* ───── la perilla (única) y las constantes ───── */
-var PERILLA = { SPD: 0.9, SK: [0.96, 0.94, 0.96] };               // velocidad del solo = TS · SPD · SK[lv-1]
+var PERILLA = { SPD: 0.9, SK: [0.972, 0.95, 0.972] };               // velocidad del solo = TS · SPD · SK[lv-1]
 var SW = 620, SH = 380, AX0 = 12, AX1 = SW - 12, AY0 = 24, AY1 = SH - 12, PIVY = 130;
 var TS = 178, RB = 10, WINDMOV = 0.35;                      // velocidad del trío, radio de cuerpo, factor de movimiento durante el aviso
-var WIND = 0.42, ACT = 0.22, SWCD = 2.0, REACH = 34, ZR = 46, SBODY = 10;     // aviso, ventana activa, enfriamiento, alcance y radio del periodicazo
+var WIND = 0.42, ACT = 0.22, SWCD = 2.0, REACH = 34, CUERPO = 20, ZR = 46, SBODY = 10;     // aviso, ventana activa, enfriamiento, alcance y radio del periodicazo
 var JUMP = 0.55, JCD = 1.8, STG = 0.6, STGMOV = 0.5, SAND = 0.6, TURBO_T = 2, TURBO_K = 1.4;
 var DASH_T = 0.3, DASH_K = 1.7;                                    // salto con impulso
 var F1 = 0.34, F2 = 0.70, TSK = [1, 1.08, 1.16], SWCDK = [2.0, 1.6, 1.3];   // escalada: fases y lo que sube el trío
@@ -88,7 +88,7 @@ FIESTA.LIVE.add('f_bono', {
       solo: {
         obj: '¡TÚ CONTRA TODOS! Corre, esquiva y recoge las monedas que se caen.',
         como: { tactil: 'Joystick: correr · A: saltar (0,5 s sin que te peguen)', teclado: 'WASD o flechas correr · ESPACIO saltar' },
-        demos: [{ id: 'mover', txt: 'Corres más rápido que ellos: no te dejes arrinconar' }, { id: 'saltar', txt: 'Salta cuando el círculo rojo se llena: el periódico pasa por debajo' }]
+        demos: [{ id: 'mover', txt: 'Cambia de dirección y evita las esquinas' }, { id: 'saltar', txt: 'Salta cuando el círculo rojo se llena: el periódico pasa por debajo' }]
       },
       trio: {
         obj: '¡Quítenle el bono! Péguenle dos seguidos para el sándwich.',
@@ -97,7 +97,7 @@ FIESTA.LIVE.add('f_bono', {
       }
     },
     demos: [
-      { id: 'mover', txt: 'El solo corre más; el trío lo rodea' },
+      { id: 'mover', txt: 'Salta para esquivar y recoge las monedas' },
       { id: 'saltar', txt: 'Salta cuando el círculo rojo se llena' }
     ]
   },
@@ -342,6 +342,24 @@ FIESTA.LIVE.add('f_bono', {
     }
 
     /* ───── movimiento ───── */
+    /* inercia: el cuerpo tarda un instante en tomar velocidad y otro (más corto) en frenar o devolverse */
+    function arranca(q, tx, ty, dt) {
+      var vx = q.wx || 0, vy = q.wy || 0, k = 1 - Math.exp(-((!tx && !ty) || tx * vx + ty * vy < 0 ? 24 : 17) * dt);
+      q.wx = vx + (tx - vx) * k; q.wy = vy + (ty - vy) * k;
+      if (!tx && !ty && q.wx * q.wx + q.wy * q.wy < 9) { q.wx = 0; q.wy = 0; }
+    }
+    /* los cuerpos no se atraviesan: cada dueño aparta el suyo */
+    function aparta(p, dt) {
+      var q = P[p], a;
+      for (a = 0; a < n; a++) {
+        if (a === p || isSolo(p) || isSolo(a)) continue;
+        var dx = q.x - P[a].x, dy = (q.y - P[a].y) * 1.2, d = Math.sqrt(dx * dx + dy * dy), pu;
+        if (d >= CUERPO) continue;
+        if (d < 0.01) { dx = p < a ? -1 : 1; dy = 0; d = 1; }
+        pu = Math.min(CUERPO - d, 110 * dt); q.x += dx / d * pu; q.y += dy / d * pu / 1.2;
+      }
+      resolve(q, RB);
+    }
     function velo(q, dt) { if (dt > 0) { q.vx = q.vx * 0.75 + (q.x - q.px) / dt * 0.25; q.vy = q.vy * 0.75 + (q.y - q.py) / dt * 0.25; } q.px = q.x; q.py = q.y; }
     function winding(p, now) { var j, s; for (j = swings.length - 1; j >= 0; j--) { s = swings[j]; if (s.p === p && now >= s.t && now <= s.t + WIND + ACT) return s; } return null; }
     function soloSpeed(now) { var q = P[soloI]; return colaK(q.x, q.y, now) * spdSolo * (now < q.stg ? STGMOV : 1) * (now < turboUntil ? TURBO_K : 1) * (now < q.boost ? BOOST_K : 1) * (now - q.tj >= 0 && now - q.tj < DASH_T ? DASH_K : 1); }
@@ -403,14 +421,19 @@ FIESTA.LIVE.add('f_bono', {
       if (isSolo(p)) {
         if (now >= 0 && bancoSolo(q, now)) { velo(q, dt); return; }
         var sp = soloSpeed(now), dash = now - q.tj >= 0 && now - q.tj < DASH_T;
-        if (dash && hyp(q.jx, q.jy) > 0.2) { e = { x: e.x * 0.35 + q.jx * 0.65, y: e.y * 0.35 + q.jy * 0.65 }; }
-        q.x += e.x * sp * dt; q.y += e.y * sp * dt; resolve(q, RB);
-        if (taps > 0 && now >= 0 && now >= q.tj + JCD) { q.tj = now; q.jx = m > 0.2 ? e.x : 0; q.jy = m > 0.2 ? e.y : 0; if (p === c.yo && !v3) SND(520, 0.12, 'square', 0.05); }
+        if (dash && hyp(q.jx, q.jy) > 0.2) {
+          // El salto sale firme y recupera dirección al acercarse al suelo.
+          var control = .15 + .4 * (now - q.tj) / DASH_T;
+          e = { x: e.x * control + q.jx * (1 - control), y: e.y * control + q.jy * (1 - control) };
+        }
+        arranca(q, e.x * sp, e.y * sp, dt); q.x += q.wx * dt; q.y += q.wy * dt; resolve(q, RB);
+        if (taps > 0 && now >= 0) q.saltoHasta = now + .10;
+        if (now <= q.saltoHasta && now >= q.tj + JCD) { q.saltoHasta = -1; q.tj = now; q.jx = m > 0.2 ? e.x : 0; q.jy = m > 0.2 ? e.y : 0; if (p === c.yo && !v3) SND(520, 0.12, 'square', 0.05); }
         if (now >= 0) { calle(p, q, dt, now); toldos(q, now, protegido(now) === 2); }
       } else {
         var wn = winding(p, now), v = trioSpeed(p, now) * (wn ? WINDMOV : 1);
         if (m > 0.2 && !wn) q.fa = Math.atan2(e.y, e.x);
-        q.x += e.x * v * dt; q.y += e.y * v * dt; resolve(q, RB);
+        arranca(q, e.x * v, e.y * v, dt); q.x += q.wx * dt; q.y += q.wy * dt; aparta(p, dt);
         if (now >= 0) calle(p, q, dt, now);
         if (taps > 0 && now >= 0 && now >= q.nextSw && !wn && now >= q.stun) doSwing(p, now);
       }
@@ -658,7 +681,7 @@ FIESTA.LIVE.add('f_bono', {
           if (solProt(now) === 3) { txt('$ ADENTRO $', G.ox + DOOR_X, G.oy + AY0 - 18, 12, '#5cff7a', 0, true); continue; }
           if (solProt(now) === 2) ell(G.ox + q.x, G.oy + q.y, 18, 7, 'rgba(92,255,122,.5)', 0);
           persona(p, G.ox + q.x, G.oy + q.y, true, air, stg, now);
-          txt(p === yo ? 'TÚ' : String(asiento(p).name || '').slice(0, 7), G.ox + q.x, G.oy + q.y + 14, 11, p === yo ? '#ffd23f' : '#fffdf2', 0, true);
+          txt(p === yo ? 'TÚ' : String(asiento(p).corto || asiento(p).name || '').slice(0, 8), G.ox + q.x, G.oy + q.y + 14, 11, p === yo ? '#ffd23f' : '#fffdf2', 0, true);
           if (now < turboUntil) txt('¡TURBO!', G.ox + q.x, G.oy + q.y - 132, 14, '#5cff7a', 0, true);
         } else {
           var wn = winding(p, now);
@@ -666,7 +689,7 @@ FIESTA.LIVE.add('f_bono', {
           periodico(q, wn, now, G.ox + q.x, G.oy + q.y);
           if (wn && now < wn.t + WIND) txt('!', G.ox + q.x, G.oy + q.y - 128, 26, '#ff3b4e', 0, true);
           if (now < q.stun) txt('@', G.ox + q.x, G.oy + q.y - 116, 16, '#ffd23f', 0, true);
-          txt(p === yo ? 'TÚ' : String(asiento(p).name || '').slice(0, 7), G.ox + q.x, G.oy + q.y + 14, 11, p === yo ? '#ffd23f' : '#fffdf2', 0, true);
+          txt(p === yo ? 'TÚ' : String(asiento(p).corto || asiento(p).name || '').slice(0, 8), G.ox + q.x, G.oy + q.y + 14, 11, p === yo ? '#ffd23f' : '#fffdf2', 0, true);
         }
       }
       ctx.restore(); ctx.restore();
@@ -716,6 +739,14 @@ FIESTA.LIVE.add('f_bono', {
       V3.borde(cu, .06); g3.add(cu);
       var se = V3.malla(new T.SphereGeometry(.1, 8, 6), '#d8323a', { g: .1 }); se.position.set(0, .08, .06); se.scale.z = .5; g3.add(se);
       var se2 = se.clone(); se2.position.z = -.06; g3.add(se2);
+      V3.detalle(g3, 'Sello del bono', function (d) {
+        for(var s=-1;s<=1;s+=2) {
+          d.aro(0xffb523,0,.08,s*.087,.225);
+          d.oval(0xffe479,0,.08,s*.116,.089,.092,.03);
+          for(var i=0;i<7;i++) d.caja(0xb76626,-.46+i*.152,-.291,s*.045,.083,.026,.014);
+          d.caja(0xb8422e,s*.057,-.054,.077,.062,.17,.025,s*.33);
+        }
+      });
       return g3;
     }
     function moneda3D() {
@@ -731,7 +762,7 @@ FIESTA.LIVE.add('f_bono', {
         mel: [76, 0, 76, 74, 72, 0, 74, 76, 77, 0, 76, 74, 72, 0, 71, 0, 72, 0, 74, 76, 0, 72, 69, 0, 71, 0, 68, 0, 69, 0, 0, 0] });
       V3.pista('bono2', { bpm: 156, acordes: [[57, 60, 64], [50, 53, 57], [52, 56, 59], [57, 60, 64]],                    // la misma gaita, apurada (¡ÚLTIMOS SEGUNDOS!)
         mel: [76, 76, 76, 74, 72, 74, 76, 0, 77, 77, 76, 74, 72, 71, 72, 0, 74, 76, 74, 72, 69, 71, 72, 0, 71, 72, 71, 68, 69, 0, 69, 0] });
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 50, 130], fov: 32 });
+      var esc = V3.escena({ juego: 'bono', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 50, 130], fov: 32 });
       if (!esc) return null;
       esc.luces.hemi.color.set(pl.hemi[0]); esc.luces.hemi.groundColor.set(pl.hemi[1]); esc.luces.hemi.intensity = pl.hemi[2];
       esc.luces.sol.color.set(pl.sol[0]); esc.luces.sol.intensity = pl.sol[1];
@@ -751,6 +782,16 @@ FIESTA.LIVE.add('f_bono', {
       });
       /* el banco al fondo: fachada, columnas, letrero, puertas de vidrio, cajero y escalones */
       var zb = z0 - 2.6, bG = new T.Group(); bG.position.z = zb; S3.add(bG);
+      V3.detalle(S3, 'Escudo del banco', function (d) {
+        d.tubo(0xc99058,0,.006,0,6.6,.009);
+        d.tubo(0xffd77f,0,.012,0,6.22,.009);
+        d.tubo(0xe7ab5d,0,.017,0,5.51,.009);
+        for(var i=-1;i<=1;i++) d.caja(0xffe7a9,i*.92,.025,0,.48,.012,2.4);
+        for(var s=-1;s<=1;s+=2) {
+          d.caja(0xffe7a9,0,.025,s*1.48,3.8,.012,.37);
+          for(i=0;i<5;i++) d.caja(0xe0b57d,s*(4.4+i*.84),.011,0,.48,.016,.48,0,Math.PI/4);
+        }
+      }).position.z = cz;
       var cuB = M(new T.BoxGeometry(30, 8, 4), pl.banco, { recibe: true, g: .012 }); cuB.position.set(0, 4, -2); bG.add(cuB);
       var corn = M(new T.BoxGeometry(31, .8, 4.8), '#d8cfb8', { recibe: true, g: .02 }); corn.position.set(0, 8.2, -1.8); bG.add(corn);
       var fronton = M(new T.CylinderGeometry(.01, 2.2, 16, 3, 1), '#e6dcc4', { g: .02 }); fronton.rotation.z = Math.PI / 2; fronton.scale.set(1, 1, .35); fronton.position.set(0, 9.2, -.6); bG.add(fronton);
@@ -828,7 +869,7 @@ FIESTA.LIVE.add('f_bono', {
       /* los jugadores: el solo con su bono encima; el trío con su periódico */
       var pjs = [];
       for (k = 0; k < n; k++) {
-        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35 });
+        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35, asiento: k });
         S3.add(pj.g);
         if (!isSolo(k)) pj.mano('der').add(periodico3D());
         var aro = new T.Mesh(new T.RingGeometry(.7, .9, 20), new T.MeshBasicMaterial({ color: isSolo(k) ? '#ffd23f' : (s2.color && s2.color !== '#fff' ? s2.color : CONF3[(k + 1) % CONF3.length]), transparent: true, opacity: .85 }));
@@ -992,7 +1033,7 @@ FIESTA.LIVE.add('f_bono', {
       var yo = c.yo >= 0 && c.yo < n ? V.pjs[c.yo] : null;
       V.flecha.visible = !!yo; if (yo) V.flecha.position.set(yo.x, (c.yo === soloI ? EH + 1.1 : 4.2) + Math.abs(Math.sin(t * 4)) * .3, yo.z);
       /* cámara cerca: encuadra al solo (y a mí, y a los del trío que lo tienen cerca), suave */
-      var cx0 = s0.x - 6.5, cx1 = s0.x + 6.5, cz0 = s0.z - 4.2, cz1 = s0.z + 4.2;
+      var cx0 = s0.x - 8.5, cx1 = s0.x + 8.5, cz0 = s0.z - 5.6, cz1 = s0.z + 5.6;
       function incluye(x, z, m) { cx0 = Math.min(cx0, x - m); cx1 = Math.max(cx1, x + m); cz0 = Math.min(cz0, z - m); cz1 = Math.max(cz1, z + m); }
       if (yo && c.yo !== soloI) incluye(yo.x, yo.z, 2.5);
       for (k = 0; k < trio.length; k++) if (hyp(P[trio[k]].x - sq.x, P[trio[k]].y - sq.y) < 140) incluye(V.pjs[trio[k]].x, V.pjs[trio[k]].z, 2);
@@ -1115,7 +1156,7 @@ FIESTA.LIVE.add('f_bono', {
       v3.esc.render(dt);
       for (k = 0; k < n; k++) {
         var s3 = v3.pjs[k], pt = v3.esc.proyectar(s3.x, 0, s3.z + 1.1);
-        txt(k === c.yo ? 'TÚ' : String(asiento(k).name || '').slice(0, 7), pt.x, pt.y, 12, k === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+        v3.esc.etiqueta(pt, String(asiento(k).corto || asiento(k).name || '').slice(0, 8), k === c.yo);
       }
       var bo = v3.bono.position, pb = v3.esc.proyectar(bo.x, bo.y + .75, bo.z);   // el número del bono encima del sobre: lo mismo que la barra
       if (pb.y > 70) txt(String(rem), pb.x, pb.y, 16, rem >= 20 ? '#5cff7a' : rem >= GANA_COINS ? '#ffd23f' : '#ff5a4e', 0, false);
@@ -1186,6 +1227,12 @@ FIESTA.LIVE.add('f_bono', {
       },
       alCpu: function (p) { plan[p] = { re: -9, dx: 0, dy: 0, danger: false, rx: {}, tx: P[p].x, ty: P[p].y, swRe: 0, jAt: 0, gate: -1 }; P[p].grace = c.ahora() + 0.8; P[p].aim = null; },
       alHum: function (p, o) { if (o && num(o.x) && num(o.y)) { P[p].x = o.x; P[p].y = o.y; } plan[p].re = -9; },
+      estadoA: function (p) {
+        var t = c.ahora();
+        var q = P[p];
+        if (isSolo(p)) return { texto: t < q.tj + JUMP ? 'EN AIRE' : 'SALTAR', seg: q.tj + JCD - t, total: JCD };
+        return { texto: winding(p, t) ? '¡VA!' : 'GOLPEAR', seg: q.nextSw - t, total: SWCD };
+      },
       scores: function () {
         var out = [], p, v = Math.min(PTS_COIN * (START - net()), Math.max(PTS_TRIO + 1, cap()));
         for (p = 0; p < n; p++) out.push(isSolo(p) ? Math.max(0, v) : PTS_TRIO);

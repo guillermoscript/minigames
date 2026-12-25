@@ -162,6 +162,13 @@ function create(o) {
     }).then(null, noop);
   }
   function cadaSondeo() {                                  // doc 07 §8.4: 8 s con SSE sano; 2 s en el tablero sin SSE; 1 s en mj sin SSE
+    // El navegador puede conservar SSE abierto durante un corte. Si todos
+    // los pares se callan durante la ronda, recuperar el tablero por HTTP.
+    var ronda = N.board && N.board.f === 'mj' && N.board.mj;
+    if (ronda && ronda.startAt != null && N.serverNow() - ronda.startAt > 3000) {
+      var ids = Object.keys(pares), t = clk();
+      if (ids.length && ids.every(function (id) { return t - pares[id].rx > 3; })) return 1;
+    }
     if (N.sseOK) return 8;
     var f = N.board && N.board.f;
     return f === 'mj' || f === 'carta' ? 1 : 2;
@@ -261,6 +268,7 @@ function create(o) {
     var yo = N.you ? N.you.id : null;
     if (d.from === yo) return;
     var sc = String(d.sc || 'b'), P = par(d.from), t = clk();
+    if (t - P.rx > 3 && P.rx >= 0 && cadaSondeo() === 1 && N.sseOK) sondear();
     P.rx = t;
     for (var i = 0; i < d.m.length; i++) {
       var m = d.m[i]; if (!m || typeof m.t !== 'string') continue;
@@ -346,7 +354,9 @@ function create(o) {
     var sc = Ln.q[0].sc, batch = [], size = 2;
     for (var i = 0; i < Ln.q.length; i++) {
       var it = Ln.q[i]; if (it.sc !== sc) continue;
-      var w = JSON.stringify(wire(sellar(it))).length;
+      // Al acotar una reclamación tardía el relé puede sustituir milisegundos
+      // enteros por una hora fraccionaria. Reserva espacio por cada sello.
+      var w = JSON.stringify(wire(sellar(it))).length + (it.t === 'cl' ? 16 : 0);
       if (w + 2 > K.MAX_B) { log('[fiesta-net] mensaje demasiado grande para el relé: ' + it.t + ' (' + w + ' B)'); Ln.q.splice(i--, 1); continue; }
       if (batch.length >= K.MAX_N || batch.length >= Math.floor(tokens) || size + w + (batch.length ? 1 : 0) > K.MAX_B) break;
       size += w + (batch.length ? 1 : 0); batch.push(it);

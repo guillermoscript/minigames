@@ -246,7 +246,10 @@ FIESTA.LIVE.add('f_cuerda', {
       var r = curRound(k), q, p, s, e;
       if (r < 0) return;
       while (st.bc < beats[r].length && tickMs > beats[r][st.bc] + winMs + REG_D) {
-        for (p = 0; p < n; p++) { s = st.s[p]; if (!usoGolpe(s, st.bc) && s.grip < GMAX) s.grip++; }
+        for (p = 0; p < n; p++) { s = st.s[p]; if (!usoGolpe(s, st.bc) && s.grip < GMAX) {
+            // Soltar a tiempo recupera dos unidades cuando las manos están exhaustas.
+            s.grip += s.grip === 0 && s.stun <= tickMs ? 2 : 1;
+          } }
         st.bc++;
       }
       for (q = 0; q < EV.length; q++) {                      // viento: empuje continuo, sin estado
@@ -692,7 +695,7 @@ FIESTA.LIVE.add('f_cuerda', {
       /* tambor de la costa (Barlovento): La menor, i–iv–V–i; suena solo ENTRE tandas, en la tanda manda el tambor del juego */
       V3.pista('cuerda', { bpm: 124, acordes: [[57, 60, 64], [53, 57, 62], [52, 56, 59], [57, 60, 64]],
         mel: [76, 0, 76, 74, 72, 0, 69, 0, 72, 74, 0, 76, 0, 74, 72, 0, 74, 0, 74, 72, 71, 0, 68, 0, 69, 0, 72, 0, 69, 0, 0, 0] });
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 50, 170], fov: 32 });
+      var esc = V3.escena({ juego: 'cuerda', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 50, 170], fov: 32 });
       if (!esc) return null;
       esc.luces.hemi.color.set(pl.hemi[0]); esc.luces.hemi.groundColor.set(pl.hemi[1]); esc.luces.hemi.intensity = pl.hemi[2];
       esc.luces.sol.color.set(pl.sol[0]); esc.luces.sol.intensity = pl.sol[1];
@@ -757,20 +760,6 @@ FIESTA.LIVE.add('f_cuerda', {
       var cava = M(new T.BoxGeometry(1, .65, .65), '#3f7fd0', { recibe: true, g: .04 }); cava.position.set(-6.8, .33, -2.6); S3.add(cava);
       var tapa = M(new T.BoxGeometry(1.05, .15, .7), '#fffdf2', { g: .05 }); tapa.position.set(-6.8, .72, -2.6); S3.add(tapa);
       /* PÚBLICO: dos filas detrás de la cuerda; cada lado hincha a su equipo (salta más el que va ganando y estalla con dobles, malta y jalones) */
-      var fans = [], skins = ['#f1c27d', '#c68642', '#8d5524', '#e0ac69', '#ffdbac'];
-      for (k = 0; k < 34; k++) {
-        var frow = k % 2, fxp = -24 + (k >> 1) * 2.9 + frow * 1.3 + ((k * 13) % 5) * .12, fzp = -6.6 - frow * 1.5;
-        if (Math.abs(fxp - 8) < 1.5 || Math.abs(fxp + 9.5) < 1.5 || Math.abs(fxp + 19) < 1.5 || Math.abs(fxp - 13.5) < 2 || Math.abs(fxp + 13.5) < 1.2) continue;
-        var fg = new T.Group(); fg.position.set(fxp, 0, fzp); S3.add(fg);
-        var fs = fxp < 0 ? 0 : 1, fcol = (k % 3 === 0) ? '#fffdf2' : sideColor(fs);
-        var fcu = M(new T.BoxGeometry(.5, .8, .34), fcol, { g: .04 }); fcu.position.y = .85; fg.add(fcu);
-        var fpi = M(new T.BoxGeometry(.36, .55, .3), '#3a3a5a', { borde: false }); fpi.position.y = .3; fg.add(fpi);
-        var fca = M(new T.SphereGeometry(.24, 8, 6), skins[k % 5], { g: .05 }); fca.position.y = 1.5; fg.add(fca);
-        if (k % 4 === 1) { var gor = M(new T.ConeGeometry(.22, .25, 6), sideColor(fs), { borde: false }); gor.position.y = 1.8; fg.add(gor); }
-        var fbr = [];
-        for (i2 = 0; i2 < 2; i2++) { var far = M(new T.BoxGeometry(.12, .5, .12), skins[k % 5], { borde: false }); far.geometry.translate(0, .25, 0); far.position.set((i2 ? 1 : -1) * .33, 1.15, 0); far.rotation.z = (i2 ? -1 : 1) * Math.PI; fg.add(far); fbr.push(far); }
-        fans.push({ g: fg, sd: fs, br: fbr, ph: k * 1.7 });
-      }
       /* sombrillas, antorchas (la llama baila), un castillo de arena, tablas de surf, piedras y dunas: el entorno vive */
       var antorchas = [];
       function sombrilla(x, z, col) {
@@ -811,7 +800,29 @@ FIESTA.LIVE.add('f_cuerda', {
       var brillo = new T.Mesh(new T.CircleGeometry(.4, 12), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .25 })); brillo.rotation.x = -Math.PI / 2; brillo.scale.set(2.2, .5, 1); brillo.position.set(-.5, .02, -.3); S3.add(brillo);
       /* el tambor (culo e' puya) detrás de la cuerda: late con cada golpe; el falso tambor lo pone gris */
       var tam = new T.Group(); tam.position.set(0, 0, -3.9); S3.add(tam);
+      V3.detalle(S3, 'Escuela de surf', function (d) {
+        [-1,1].forEach(function (s) {
+          var x=s*6.6;
+          d.oval(0xfff0cc,x,1.35,-4,1,3.55,.27,s*.19);
+          d.oval(s>0 ? 0xf85146 : 0x11acb6,x,1.35,-3.96,.89,3.39,.27,s*.19);
+          d.caja(0xffd351,x,1.37,-3.82,.11,3.15,.04,s*.19);
+          d.aro(0xff622b,x+.56,.61,-3.55,1.13);
+          for(var i=0;i<4;i++) {
+            var a=i*Math.PI/2;
+            d.caja(0xfff3da,x+.56+.56*Math.cos(a),.61+.56*Math.sin(a),-3.55,.13,.23,.14,a);
+          }
+        });
+      });
       var cuerpoT = M(new T.CylinderGeometry(.5, .36, 1.3, 12), '#8a2f1f', { g: .04 }); cuerpoT.position.y = .65; tam.add(cuerpoT);
+      V3.detalle(tam, 'Tambor de la costa', function (d) {
+        for(var i=0;i<12;i++){
+          var a=i*Math.PI/6;
+          d.tubo(0xffedb5,.465*Math.cos(a),.73,.465*Math.sin(a),.039,.98,i%2 ? .22 : -.22,Math.PI/2-a,.085);
+          d.oval(0x5c3027,.5*Math.cos(a),1.2,.5*Math.sin(a),.089,.115,.092);
+        }
+        d.aro(0xffb53b,0,.17,0,.8,Math.PI/2);
+        d.aro(0xfde5c6,0,1.32,0,1.04,Math.PI/2);
+      });
       for (k = 0; k < 2; k++) { var aro = M(new T.CylinderGeometry(.5 - k * .1, .5 - k * .1, .1, 12), '#ffd23f', { borde: false }); aro.position.y = 1.15 - k * .55; tam.add(aro); }
       var pielM = V3.toon(PIEL_T, { nuevo: true }), piel = M(new T.CylinderGeometry(.52, .52, .06, 14), null, { mat: pielM, g: .04 }); piel.position.y = 1.32; tam.add(piel);
       var palos = [];
@@ -832,7 +843,7 @@ FIESTA.LIVE.add('f_cuerda', {
       /* los cuatro: cada uno dentro de un «soporte» que se inclina hacia atrás al halar; aro del color del equipo en los pies */
       var pjs = [];
       for (k = 0; k < n; k++) {
-        var s2 = asiento(k), sop = new T.Group(), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35 });
+        var s2 = asiento(k), sop = new T.Group(), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35, asiento: k, fijo: 1 });
         sop.add(pj.g); S3.add(sop);
         var anillo = new T.Mesh(new T.RingGeometry(.62, .8, 20), new T.MeshBasicMaterial({ color: sideColor(side[k]), transparent: true, opacity: .85 }));
         anillo.rotation.x = -Math.PI / 2; S3.add(anillo);
@@ -884,7 +895,7 @@ FIESTA.LIVE.add('f_cuerda', {
       esc.encuadrar(17, 7.6, new T.Vector3(0, 2.6, -.5), .16);
       return { esc: esc, pjs: pjs, part: part, cuerda: cuerda, pano: pano, panoM: panoM, flecha: flecha, olas: olas, espuma: espuma, bote: bote, aves: aves, hojas: hojas, banderas: banderas,
         tam: tam, pielM: pielM, palos: palos, onda: onda, fuego: fuego, luzF: luzF, kx: 0, tens: 0, golpe: 0, palo: 0, falso: 0, cr: -1, lado: -1, resT: -9, dblT: [-9, -9], burT: 0, confT: 0,
-        fans: fans, antorchas: antorchas, palmas: palmas, nubes: nubes, nubeM: nubeM, nubeC0: new T.Color(pl.noche ? '#4a4870' : '#ffffff'), nubeC1: new T.Color('#2a2c3c'), rafagas: rafagas, rafM: rafM,
+        antorchas: antorchas, palmas: palmas, nubes: nubes, nubeM: nubeM, nubeC0: new T.Color(pl.noche ? '#4a4870' : '#ffffff'), nubeC1: new T.Color('#2a2c3c'), rafagas: rafagas, rafM: rafM,
         cheer: [0, 0], vi: 0, visd: 0, tor: 0, cal: 0, rayo: 0, rayoT: 3, lluvT: 0, fwT: 0, fog0: esc.scene.fog ? esc.scene.fog.color.clone() : null, fogS: new T.Color('#3a3f55'),
         olaG: olaG, olaM: olaM, crestaM: crestaM, cangs: cangs, perros: perros, malta: malta, halo: halo, charco: charco, barroK: 1, maltaV: null,
         hemi0: pl.hemi[2], sol0: new T.Color(pl.sol[0]), solF: new T.Color(0xff6a3a), fz: 0,
@@ -1036,12 +1047,11 @@ FIESTA.LIVE.add('f_cuerda', {
     function ambiente3D(dt, nowMs, cr, tira, fin, gl) {
       var V = v3, t = at, k, f, e, q, wv = 0, wsd = V.visd;
       V.cheer[0] = Math.max(0, V.cheer[0] - dt * .6); V.cheer[1] = Math.max(0, V.cheer[1] - dt * .6);
-      for (k = 0; k < V.fans.length; k++) {
-        f = V.fans[k];
-        var lead = f.sd === 0 ? st.pos : -st.pos, base = fin ? (gl === f.sd ? 1 : .1) : (tira ? (lead > 12 ? 1 : (lead < -12 ? .15 : .55)) : .3), ch = Math.max(V.cheer[f.sd], base * .6);
-        f.g.position.y = Math.abs(Math.sin(t * (5 + (k % 3)) + f.ph)) * (.03 + .32 * Math.min(1.4, ch));
-        var up = Math.min(1, ch * .9), wave = Math.sin(t * 9 + f.ph) * .25;
-        f.br[0].rotation.z = Math.PI * (1 - up) * .9 + .25 + wave; f.br[1].rotation.z = -(Math.PI * (1 - up) * .9 + .25 - wave);
+      if (!V.esc.animo) V.esc.animo = [0, 0];
+      for (k = 0; k < 2; k++) {
+        var lead = k === 0 ? st.pos : -st.pos;
+        var base = fin ? (gl === k ? 1 : .1) : (tira ? (lead > 12 ? 1 : (lead < -12 ? .15 : .55)) : .3);
+        V.esc.animo[k] = Math.max(V.cheer[k], base * .6);
       }
       for (q = 0; q < EV.length; q++) {
         e = EV[q]; if (e.ty !== 'viento' || nowMs < e.t - 1000 || nowMs > e.t + WIND_MS + 400) continue;
@@ -1149,7 +1159,7 @@ FIESTA.LIVE.add('f_cuerda', {
       v3.esc.render(dt);
       for (q = 0; q < n; q++) {
         var o = v3.pjs[q], pt = v3.esc.proyectar(o.x, 0, o.z + 1.1), pana = c.yo >= 0 && c.yo < n && q !== c.yo && side[q] === side[c.yo];
-        txt(q === c.yo ? 'TÚ' : (pana ? 'PANA' : String(asiento(q).name || '').slice(0, 7)), pt.x, pt.y, 12, q === c.yo ? '#ffd23f' : sideColor(side[q]) === COL_EQ[0] ? '#bfe0ff' : '#ffc4c4', 0, true);
+        txt(q === c.yo ? 'TÚ' : (pana ? 'PANA' : String(asiento(q).corto || asiento(q).name || '').slice(0, 8)), pt.x, pt.y, 12, q === c.yo ? '#ffd23f' : sideColor(side[q]) === COL_EQ[0] ? '#bfe0ff' : '#ffc4c4', 0, true);
         var pc = cabeza3D(q);
         if (pc && st.s[q].stun > now * 1000 && st.k < TE[2] + grace) txt('✖', pc.x, pc.y - 4, 16, '#ff6b6b', 0, true);
         if (pc) agarre(q, pc.x, pc.y - 24);
@@ -1172,6 +1182,16 @@ FIESTA.LIVE.add('f_cuerda', {
     return {
       update: update, draw: draw, ai: ai,
       step: step, pack: pack, unpack: load, restore: load, lerp: lerp,
+      estadoA: function (p) {
+        var t = c.ahora();
+        var s = st.s[p], ms = msOf(st.k), r = curRound(st.k);
+        if (r < 0) return { texto: 'PAUSA' };
+        if (s.stun > ms) return { texto: 'ESPERA', seg: (s.stun - ms) / 1000, total: 1 };
+        var cg = cangDe(p, ms, r), beat = nearest(beats[r], ms);
+        if (cg >= 0 && !bit(s.dodge, cg)) return { texto: '¡SALTA!' };
+        if (s.grip <= 0) return { texto: 'DESCANSA' };
+        return { texto: beat.j > s.used && beat.d <= winMs ? '¡HALA!' : 'AGARRE ' + s.grip };
+      },
       scores: scores,
       done: function () { return allDone(); },
       vivo: function () { return true; },

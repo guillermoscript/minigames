@@ -50,10 +50,10 @@ function mueve(o,wx){
   if(ns<=0){o.vx=0;o.vy=0;return;}
   o.vx=o.vx*ns/sp+wx;o.vy=o.vy*ns/sp;
   o.x+=o.vx;o.y+=o.vy;
-  if(o.x<AX0+o.r){o.x=AX0+o.r;o.vx=-o.vx*REST_PARED;}
-  if(o.x>AX1-o.r){o.x=AX1-o.r;o.vx=-o.vx*REST_PARED;}
-  if(o.y<AY0+o.r){o.y=AY0+o.r;o.vy=-o.vy*REST_PARED;}
-  if(o.y>AY1-o.r){o.y=AY1-o.r;o.vy=-o.vy*REST_PARED;}
+  if(o.x<AX0+o.r){o.x=AX0+o.r;if(o.vx<0)o.vx=-o.vx*REST_PARED;}
+  if(o.x>AX1-o.r){o.x=AX1-o.r;if(o.vx>0)o.vx=-o.vx*REST_PARED;}
+  if(o.y<AY0+o.r){o.y=AY0+o.r;if(o.vy<0)o.vy=-o.vy*REST_PARED;}
+  if(o.y>AY1-o.r){o.y=AY1-o.r;if(o.vy>0)o.vy=-o.vy*REST_PARED;}
 }
 /* choques elásticos entre círculos (masa y restitución) + separación; cb(A,B,vrel) en cada impacto del primer pase */
 function choques(L,cb){
@@ -66,7 +66,7 @@ function choques(L,cb){
       if(d<0.001){nx=1;ny=0;d=0;}else{nx=dx/d;ny=dy/d;}
       vrel=(B.vx-A.vx)*nx+(B.vy-A.vy)*ny;
       if(vrel<0){
-        J=-(1+REST)*vrel/(1/A.ms+1/B.ms);
+        J=-(1+REST*Math.min(1,-vrel/.6))*vrel/(1/A.ms+1/B.ms);
         A.vx-=J/A.ms*nx;A.vy-=J/A.ms*ny;B.vx+=J/B.ms*nx;B.vy+=J/B.ms*ny;
         if(cb&&pass===0)cb(A,B,vrel);
       }
@@ -170,7 +170,7 @@ FIESTA.LIVE.add('f_bolas',{
 
     /* puntería + medidor de un asiento: devuelve {a,f} al soltar A */
     function avanza(th,held,ex,dt,puede){
-      th.ang=clamp(th.ang+ex*ROT*dt,-ANGMAX,ANGMAX);
+      th.ang=clamp(th.ang+ex*ROT*dt*(.45+.55*Math.abs(ex)),-ANGMAX,ANGMAX);
       if(!puede){th.carg=0;th.m=0;return null;}
       if(held){if(!th.carg){th.carg=1;th.m=0;}else th.m+=dt;return null;}
       if(th.carg){var f=medidor(th.m);th.carg=0;th.m=0;return {a:th.ang,f:f};}
@@ -436,11 +436,19 @@ FIESTA.LIVE.add('f_bolas',{
     }
     function firma(){var h=0,j;for(j=0;j<NBALL;j++){var b=st.b[j];if(b.act)h+=Math.round(b.x)*(j+3)+Math.round(b.y)*(j+7);}return h+Math.round(st.m.x)*13+Math.round(st.m.y)*17;}
     function todoQuieto(){var j;for(j=0;j<NBALL;j++){var b=st.b[j];if(b.act&&(b.vx!==0||b.vy!==0))return false;}return st.m.vx===0&&st.m.vy===0;}
+    /* Entre snapshots, el reloj local sigue contando. El juez conserva la
+       última palabra sobre la ventana válida de cada lanzamiento. */
+    function relojMira(){
+      if(c.juez()||st.fase!==0)return st.ft;
+      var atraso=Math.max(0,Math.floor(c.ahora()*TK)-st.k-TK);
+      return Math.min(AIMT,st.ft+Math.min(atraso,GRACIA));
+    }
     function ai(p2,dt,api){
       var S=cp[p2];if(!S)return;
       var th=TH[p2],sk=(c.skill&&typeof c.skill[p2]==='number')?c.skill[p2]:0.6;
       if(st.fase!==0||lanzo(p2)||(p2===c.yo&&!c.juez()&&env&&env.r===st.r)){api.hold('a',false);api.eje(0,0);S.est=0;return;}
-      var t=st.ft/TK,aimS=AIMT/TK;
+      var aimS=AIMT/TK,t=st.ft/TK;
+      if(relojMira()>=AIMT-TK)t=aimS;
       if(S.r!==st.r){S.r=st.r;S.plan=null;S.est=0;S.tt=Math.min(aimS-2.2,0.8+S.rr.next()*3.0);}
       /* Nv3: esperar a que el carajito patee y el mingo pare */
       var esperaPatada=lv>=3&&!st.pat&&st.ft<KICK[st.r]&&t<aimS-1.6;
@@ -594,7 +602,7 @@ FIESTA.LIVE.add('f_bolas',{
     }
     function drawTimer(){
       if(st.fase!==0)return;
-      var left=Math.max(0,AIMT-st.ft)/TK,u=left/(AIMT/TK),w=AX1-AX0-120;
+      var left=Math.max(0,AIMT-relojMira())/TK,u=left/(AIMT/TK),w=AX1-AX0-120;
       rr(CX-w/2,AY0-30,w,10,5,'#1b1630',2);
       rr(CX-w/2+2,AY0-28,Math.max(0,(w-4)*u),6,3,left<2?'#ff4d3d':'#ffffff',0);
       if(left<3&&left>0)txt(String(Math.ceil(left)),CX,AY0+40,34,'#ff6b5a',0,false);
@@ -659,7 +667,7 @@ FIESTA.LIVE.add('f_bolas',{
     }
     function montar3D(){
       var T=THREE,pl=PAL3[lv],k,j;
-      var esc=V3.escena({fondo:V3.cielo(pl.cielo[0],pl.cielo[1]),niebla:[pl.niebla,70,170],fov:32});
+      var esc=V3.escena({ juego: 'bolas', fondo:V3.cielo(pl.cielo[0],pl.cielo[1]),niebla:[pl.niebla,70,170],fov:32});
       if(!esc)return null;
       /* joropo llanero (pajarillo): i–iv–V–i en La menor, rápido y con el arpa corriendo */
       V3.pista('bolas',{bpm:168,acordes:[[57,60,64],[50,53,57],[52,56,59],[57,60,64]],
@@ -688,6 +696,21 @@ FIESTA.LIVE.add('f_bolas',{
       function tabla(x,z,w,d){var m=M(new T.BoxGeometry(w,TH3,d),pl.tabla,{recibe:true,g:.03});m.position.set(x,TH3/2,z);S3.add(m);}
       tabla(0,Z3(AY0)-TB3/2,cw+TB3*2,TB3);tabla(0,Z3(AY1)+TB3/2,cw+TB3*2,TB3);
       tabla(X3(AX0)-TB3/2,ccz,TB3,cd);tabla(X3(AX1)+TB3/2,ccz,TB3,cd);
+      V3.detalle(S3, 'Banda de cedro y marcadores de distancia', function (d) {
+        for(var s=-1;s<=1;s+=2) {
+          var x=s*(cw+TB3)/2;
+          for(var i=0;i<=12;i++){
+            var z=ccz+cd*(i/12-.5);
+            d.caja(i%3?0xf1d497:0xe54632,x,TH3+.017,z,TB3*.97,.035,i%3 ? .12 : .35);
+            if(i%3===0) d.tubo(0xffe29c,x,TH3+.059,z,.125,.052);
+          }
+          d.caja(0x93532f,x,.14,ccz,.79,.28,cd+.41);
+          for(i=0;i<5;i++) {
+            d.caja(0x885735,x+s*2.1,.025,ccz+cd*(i/5-.4),1.25,.04,1.05,0,.15*Math.sin(i));
+            d.caja(0xe3aa6a,x+s*2.1,.062,ccz+cd*(i/5-.4),1.18,.05,.97,0,.15*Math.sin(i));
+          }
+        }
+      });
       for(k=0;k<4;k++){var es=M(new T.BoxGeometry(.24,1.05,.24),V3.oscurecer(pl.tabla,.7),{g:.04});es.position.set((k%2?1:-1)*(cw/2+TB3),.52,k<2?Z3(AY0)-TB3:Z3(AY1)+TB3);S3.add(es);}
       /* la cerca de alambre al fondo */
       for(k=0;k<17;k++){var po=M(new T.CylinderGeometry(.08,.1,1.4,5),'#6b4a2a',{g:.05});po.position.set(-24+k*3,.7,-14.5);S3.add(po);}
@@ -722,7 +745,7 @@ FIESTA.LIVE.add('f_bolas',{
       /* los personajes: lanzadores en la raya, el tío de árbitro, los mirones y (Nv3) el carajito */
       var usados=['tio'],lanz=[],p2;
       for(p2=0;p2<n;p2++){
-        var s2=asiento(p2),ch=s2.ch||'tu',pj=V3.PJ.crear(ch,{prop:false,escala:1.35});usados.push(ch);
+        var s2=asiento(p2),ch=s2.ch||'tu',pj=V3.PJ.crear(ch,{prop:false,escala:1.35, asiento: p2});usados.push(ch);
         var col=colorDe(p2),lx=X3(XS[p2]),lz=Z3(PY);
         pj.g.position.set(lx,0,lz);S3.add(pj.g);
         var aro=new T.Mesh(new T.RingGeometry(.75,.95,20),new T.MeshBasicMaterial({color:col,transparent:true,opacity:.85}));aro.rotation.x=-Math.PI/2;aro.position.set(lx,.04,lz);S3.add(aro);
@@ -745,6 +768,13 @@ FIESTA.LIVE.add('f_bolas',{
         var cb=colorDe(dueno),bm=M(new T.SphereGeometry(RB3,16,12),cb,{g:.05});
         var f1=new T.Mesh(new T.TorusGeometry(RB3*.99,.05,4,24),tn(V3.oscurecer(cb,.55)));bm.add(f1);
         var f2=new T.Mesh(new T.TorusGeometry(RB3*.99,.05,4,24),tn(V3.oscurecer(cb,.55)));f2.rotation.y=Math.PI/2;bm.add(f2);
+        V3.detalle(bm, 'Roseta de bolas criollas', function (d) {
+          for(var s=-1;s<=1;s+=2) {
+            d.aro(0xffedb5,0,s*.939,0,.69,Math.PI/2);
+            d.tubo(0x22243e,0,s*.991,0,.35,.035);
+            d.tubo(0xffc329,0,s*1.014,0,.22,.025);
+          }
+        }).scale.setScalar(RB3);
         bm.visible=false;S3.add(bm);
         bolas.push({m:bm,eje:new T.Vector3(),px:0,pz:0,on:false,polvo:0});
       }
@@ -790,7 +820,7 @@ FIESTA.LIVE.add('f_bolas',{
         var bt=new T.Mesh(new T.SphereGeometry(.16,8,6),tn('#fff6c0',{em:'#ffb030',emI:2}));bt.position.set(0,2.95,zb);S3.add(bt);
       }
       var part=V3.particulas(esc,500);
-      esc.encuadrar(32,26,new T.Vector3(0,.6,3.5),.92);   /* lanzadores en el medio-bajo (feet ~y396 en 800x600), fuera de los controles táctiles */
+      esc.encuadrar(27,21.5,new T.Vector3(0,.6,2.7),.92);   /* lanzadores en el medio-bajo (feet ~y396 en 800x600), fuera de los controles táctiles */
       return V3.ultimo={esc:esc,part:part,lanz:lanz,tio:{pj:tio,hx:thx,hz:thz,x:thx,z:thz},caraj:caraj,mirones:mirones,emoT:-9,bolas:bolas,
         mingo:{m:mm,aro:mAro,eje:new T.Vector3(),px:X3(st.m.x),pz:Z3(st.m.y),polvo:0},lider:lider,cuerdas:cuerdas,mira:mira,puntos:puntos,fantasma:fantasma,flecha:flecha,
         bandera:bandera,trapo:trapo,aves:aves,hojas:hojas,chin:chin,foco:foco,noche:pl.noche,lucT:0,cuenta:-1,avisoR:-1};
@@ -900,7 +930,7 @@ FIESTA.LIVE.add('f_bolas',{
       var emo=t-V.emoT<1.6;
       for(k=0;k<V.mirones.length;k++)V.mirones[k].anim('sentado').cara(emo?'feliz':(fin?'feliz':'normal')).rumbo(0).update(dt);
       /* la cuenta: tic en los 3 últimos segundos de la ventana */
-      if(st.fase===0){var left=Math.ceil(Math.max(0,AIMT-st.ft)/TK);if(left<=3&&left>0&&left!==V.cuenta)V3.sfx('tic');V.cuenta=left;}
+      if(st.fase===0){var left=Math.ceil(Math.max(0,AIMT-relojMira())/TK);if(left<=3&&left>0&&left!==V.cuenta)V3.sfx('tic');V.cuenta=left;}
     }
     /* efectos de los eventos (los detecta update() comparando el estado) */
     function tiro3D(p2,j){
@@ -955,7 +985,7 @@ FIESTA.LIVE.add('f_bolas',{
       /* nombres, puntos y quién falta por lanzar */
       for(i2=0;i2<n;i2++){
         var L3=v3.lanz[i2],pt=E.proyectar(L3.x,0,L3.z+1.15),col=colorDe(i2);
-        txt(i2===c.yo?'TÚ':String(asiento(i2).name||'').slice(0,7),pt.x,pt.y,12,i2===c.yo?'#ffd23f':'#fffdf2',0,true);
+        txt(i2===c.yo?'TÚ':String(asiento(i2).corto || asiento(i2).name || '').slice(0, 8),pt.x,pt.y,12,i2===c.yo?'#ffd23f':'#fffdf2',0,true);
         txt(st.u[i2]+' pts',pt.x,pt.y+15,11,col,0,true);
         if(st.fase===0&&i2!==c.yo){var ph=E.proyectar(L3.x,4.1,L3.z);
           txt(lanzo(i2)?'✓':(Math.floor(at*3)%3===0?'·':(Math.floor(at*3)%3===1?'··':'···')),ph.x,ph.y,18,lanzo(i2)?col:'#ffffff',0,true);}
@@ -963,7 +993,7 @@ FIESTA.LIVE.add('f_bolas',{
       /* marcador de arriba (debajo de la barra del motor): tiro y la ventana que se acaba */
       txt('TIRO '+(Math.min(st.r,NRE-1)+1)+'/'+NRE,f.x0+56,88,13,'#ffffff',0,true);
       if(st.fase===0){
-        var left=Math.max(0,AIMT-st.ft)/TK,u=left/(AIMT/TK),w=Math.max(120,Math.min(360,(f.x1-f.x0)-200));
+        var left=Math.max(0,AIMT-relojMira())/TK,u=left/(AIMT/TK),w=Math.max(120,Math.min(360,(f.x1-f.x0)-200));
         rr(mid-w/2,82,w,10,5,'#1b1630',2);rr(mid-w/2+2,84,Math.max(0,(w-4)*u),6,3,left<2?'#ff4d3d':'#ffffff',0);
         if(left<3&&left>0)txt(String(Math.ceil(left)),mid,122,34,'#ff6b5a',0,true);
       }
@@ -989,8 +1019,8 @@ FIESTA.LIVE.add('f_bolas',{
       }
       for(i2=0;i2<pops.length;i2++){var po=pops[i2],al=Math.min(1,(po.life-po.t)*3),pp=E.proyectar(X3(po.x),1.2,Z3(po.y));
         ctx.save();ctx.globalAlpha=Math.max(0,al);txt(po.s,pp.x,pp.y-po.t*18,po.size,po.col,0,true);ctx.restore();}
-      if(banner){var kb=Math.min(1,banner.t*5);ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(banner.life-banner.t)*3));txt(banner.s,mid,200-(1-kb)*30,30*kb+4,banner.col,0,true);ctx.restore();}
-      if(c.practica&&st.r===0&&st.fase===0)txt('← → apunta · MANTÉN A y suelta',mid,540,14,'#ffffff',0,true);
+      if(banner){var kb=Math.min(1,banner.t*5);ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,(banner.life-banner.t)*3));v3.esc.aviso(mid,142-(1-kb)*15,banner.s,banner.col,banner.life-banner.t);ctx.restore();}
+      if(c.practica&&st.r===0&&st.fase===0&&f.x1-f.x0>560)v3.esc.aviso(mid,552,'← → Apunta · Mantén A y suelta','#ffd23f',1);
       /* medidor de fuerza del jugador local, al lado de su personaje */
       var yo=c.yo;
       if(yo>=0&&yo<n&&st.fase===0&&!lanzo(yo)&&!(env&&env.r===st.r&&!c.juez())){
@@ -1012,6 +1042,12 @@ FIESTA.LIVE.add('f_bolas',{
 
     return {
       update:update, draw:draw, ai:ai,
+      estadoA: function (p) {
+        var t = c.ahora();
+        var mano = TH[p];
+        if (st.fase !== 0 || lanzo(p) || (p === c.yo && env && env.r === st.r)) return { texto: 'EN JUEGO' };
+        return { texto: mano.carg ? Math.round(medidor(mano.m) * 100) + '%' : 'CARGAR' };
+      },
       scores:function(){
         var a=[],j;for(j=0;j<n;j++)a.push(st.u[j]);
         /* red de seguridad: si se acaba dur antes de medir el último lanzamiento (migraciones muy tardías), cuenta como está la cancha */

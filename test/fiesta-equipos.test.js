@@ -362,9 +362,9 @@ test('G · patilla: con CPU de igual habilidad el solo gana 38-52 % por nivel (2
     assert.ok(w / N >= 0.38 && w / N <= 0.52, `lv${lv}: el solo gana ${(w / N * 100).toFixed(1)} %`);
   }
 });
-test('G · futbolito: lados simétricos (|P(eq0) − P(eq1)| <= 10 pp) y empates <= 30 % por nivel (200 semillas, 4 CPU de igual habilidad)', () => {
+test('G · futbolito: lados simétricos (|P(eq0) − P(eq1)| <= 10 pp) y empates <= 30 % por nivel (800 semillas, 4 CPU de igual habilidad)', () => {   // con 200 el ruido solo (±7 pp) pasaba del límite una de cada siete veces
   for (const lv of [1, 2, 3]) {
-    let e0 = 0, e1 = 0, em = 0; const N = 200;
+    let e0 = 0, e1 = 0, em = 0; const N = 800;
     for (let seed = 1; seed <= N; seed++) { const r = LIVE.sim(FUT, { tipo: '2v2', seed, lv, skill: 0.6 }); if (r.ganaLado === 'eq0') e0++; else if (r.ganaLado === 'eq1') e1++; else em++; }
     assert.ok(Math.abs(e0 - e1) / N <= 0.10, `lv${lv}: eq0 ${e0} eq1 ${e1}`); assert.ok(em / N <= 0.30, `lv${lv}: empates ${em}`);
   }
@@ -426,14 +426,15 @@ function trioLocal(N) {          // tasa de victoria del trío en el banco local
   let w = 0; for (let seed = 1; seed <= N; seed++) if (LIVE.sim(PAT, { tipo: '1v3', solo: 'a', seed, lv: 1 + seed % 3, skill: 0.6 }).ganaLado !== 'solo') w++;
   return w / N;
 }
-const NV = FULL ? 200 : 14, DELAYS_V = FULL ? [50, 150, 300] : [150];
+/* patilla: 14 partidas no bastan (±13 pp): con 210 el bando del juez gana 51,9 % y el banco local 50,2 %. Por eso van 60, con el mismo límite. */
+const NV = FULL ? 200 : 14, NP = FULL ? 200 : 60, DELAYS_V = FULL ? [50, 150, 300] : [150];
 for (const loss of FULL ? [0, 0.05] : [0]) {
-  test(`I · patilla: el bando del juez (trío) gana a lo sumo la tasa del banco local + 8 pp (${NV} semillas, loss ${loss}, bots iguales)`, async t => {
-    const base0 = trioLocal(FULL ? 200 : 60);
+  test(`I · patilla: el bando del juez (trío) gana a lo sumo la tasa del banco local + 8 pp (${NP} semillas, loss ${loss}, bots iguales)`, async t => {
+    const base0 = trioLocal(200);
     for (const delay of DELAYS_V) {
-      const r = await ventaja(PAT, delay, NV, loss), p = r.juez / r.n;
+      const r = await ventaja(PAT, delay, NP, loss), p = r.juez / r.n;
       t.diagnostic(`patilla ${delay} ms loss ${loss}: juez(trío) ${r.juez} solo ${r.rival} empates ${r.empate} de ${r.n}; el solo A gana ${(r.soloGana / r.n * 100).toFixed(0)} %; migradas ${r.migradas}; banco local trío ${(base0 * 100).toFixed(0)} %`);
-      assert.ok(r.n >= NV - 1, 'terminaron las partidas');
+      assert.ok(r.n >= NP - 1, 'terminaron las partidas');
       const se = Math.sqrt(p * (1 - p) / r.n);            // el 8 pp de la spec se mide con 200 semillas (σ ≈ 3,5 pp): se exige que NO lo supere con significancia de 1σ
       assert.ok(p <= base0 + 0.08 + se, `patilla ${delay} ms: el bando del juez gana ${(p * 100).toFixed(1)} % > banco local ${(base0 * 100).toFixed(1)} % + 8 pp + 1σ (${(se * 100).toFixed(1)} pp)`);
     }

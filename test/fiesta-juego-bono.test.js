@@ -38,7 +38,7 @@ test('registro: paridad con el catálogo (B, binary, 1v3, lim, dur) y la ficha d
   assert.ok(LIVE.get(G), 'LIVE.add lo aceptó (roles solo/trio, clase binary, cuerpo)');
   const r = DEF.carta.roles; assert.ok(r.solo.obj && r.solo.como && r.trio.obj && r.trio.como);
   assert.ok(DEF.carta.obj && DEF.carta.gana && DEF.carta.como.tactil && DEF.carta.como.teclado && DEF.carta.demos.length >= 1);
-  assert.deepEqual(DEF.cuerpo, ['x', 'y', 'a', 'd']); assert.ok(DEF.perilla.SPD >= 1.03 && DEF.perilla.SPD <= 1.25);
+  assert.deepEqual(DEF.cuerpo, ['x', 'y', 'a', 'd']); assert.equal(DEF.perilla.SPD, 0.9, "velocidad base antes de turbo y salto");
   DEF.perilla.SK.forEach((k) => assert.ok(k > 0.85 && k <= 1.05));
 });
 

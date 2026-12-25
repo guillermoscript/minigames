@@ -21,11 +21,11 @@
      optimista (el mango se esconde) y el juez concede (claimOk: existe, ya salió, nadie lo tiene, el que pide no lleva otro). Las CPU las simula el juez: ev `got {id}`.
      Entregar: ev `entrega {n, id}` del dueño (n acumulativo: el total = suma de los n, igual en todas las pantallas aunque los eventos lleguen en otro orden).
    - Silbido: ev `silbo {k, x, y}` del Silbón (o del juez por la CPU). La linterna viaja en el cuerpo (`l`).
-   - Veredicto binario: el trío gana si junta NEED mangos (8) antes de 45 s. Puntaje aditivo/comparable (M3 DM3-3, M4 U=2): solo = 2·(mangos que faltan),
+   - Veredicto binario: el trío gana si junta NEED mangos (6) antes de 45 s. Puntaje aditivo/comparable (M3 DM3-3, M4 U=2): solo = 2·(mangos que faltan),
      cada miembro del trío = 1 fijo: gana el solo ⇔ falta al menos uno, sin empates. El veredicto lo da SOLO compara(). Fin temprano al llegar a NEED (0,9 s de festejo).
    PERILLA de balance del solo (objetivo 38-52 % con 4 CPU de igual habilidad): el número de mangos que hay que juntar, PERILLA.NEED por nivel (ficha: «número de
-   mangos»): cada mango de más sube ~10 puntos al solo. Valor elegido NEED = 8 en los 3 niveles (lo que pide la ficha), con lo que se fijó de antemano por nivel:
-   el Silbón ve a VS = 86 px y camina a 176 px/s (+20 % por feedback); el trío ve a VT = 96 / 66 / 62 px (más oscuro) y camina a 122 px/s; árboles 5 / 8 / 11; 16 mangos por partida.
+   mangos»): cada mango de más sube ~10 puntos al solo. Valor elegido NEED = 6 en los 3 niveles (lo que pide la ficha), con lo que se fijó de antemano por nivel:
+   el Silbón ve a VS = 86 px y camina a 182 px/s (+20 % por feedback); el trío ve a VT = 96 / 66 / 62 px (más oscuro) y camina a 122 px/s; árboles 5 / 8 / 11; 16 mangos por partida.
    MEDIDO con docs/style-lab/pruebas/fiesta-silbon-bench.js (4 CPU skill .6, 200 semillas, veredicto por compara): semillas 1-200: lv1 43 % · lv2 45 % · lv3 46 %;
    en otros tres bloques de 200: 39,5-48 % (las 12 celdas dentro de 38-52). Con skill .35 / .85: 31-38 % / 55-61 % (informativo). Lo que define «igual habilidad»
    (reacción, error, lapsos) vive en `ai` y NO se toca una vez medido. Sobre el stack real (banco --red: 4 humanos-bot skill .6, sin pérdida, 40 partidas por celda):
@@ -41,7 +41,7 @@ if (typeof window === 'undefined' || !window.FIESTA || !FIESTA.LIVE || FIESTA.LI
 var PERILLA = { NEED: [6, 6, 6], MANGOS: 14 };                              // NEED (la perilla): mangos que hay que llevar al rancho, por nivel; MANGOS: cuántos salen en la partida
 var SW = 440, SH = 270, AX0 = 12, AX1 = SW - 12, AY0 = 14, AY1 = SH - 6, PIVY = 130;
 var Y0_SILBON = 34, LX = 220, LY = 252, NO_SILBON = 58, ENTREGA = 42, LUZ_RANCHO = 92;    // el bombillo del rancho: el Silbón no entra, ahí se entrega, y alumbra
-var VENT_TOQUE = 0.25, TOL_K = 1.0, EDAD_MAX = 0.45, SPD_T = 122, SPD_S = 176, RB = 10, CR = 17, TOL_LAG = 20, PICK = 16;
+var VENT_TOQUE = 0.25, TOL_K = 1.0, EDAD_MAX = 0.45, SPD_T = 122, SPD_S = 182, RB = 10, CUERPO = 20, CR = 17, TOL_LAG = 20, PICK = 16;
 var SIL_T = 1.0, SIL_CD = 3.0, LIN_T = 1.2, LIN_CD = 5.0, LIN_R = 100, FRZ = 6.0, CELEBRA = 0.9, FIRST = 1.0, RW = 150;
 var VS = [86, 86, 86], VT = [96, 66, 62], NTREE = [5, 8, 11];
 var M_INI = 3, M_FIN = 0.86, M_LEJOS = 118, M_ORO = 0.7;                     // 3 al empezar; el resto sale repartido hasta el 86 %; desde el 70 % salen MANGOS DE ORO (valen 2)
@@ -74,14 +74,14 @@ FIESTA.LIVE.add('f_silbon', {
   cuerpo: ['x', 'y', 'l', 'st', 'tm'], discretos: ['l', 'st'],
   perilla: PERILLA,
   carta: {
-    obj: 'El trío lleva 7 mangos al rancho antes del amanecer. El Silbón los caza en la oscuridad.',
-    gana: 'El trío gana si junta 7 mangos en la cesta antes de que amanezca (45 s). Si no, gana el Silbón.',
+    obj: 'El trío lleva 6 mangos al rancho antes del amanecer. El Silbón los caza en la oscuridad.',
+    gana: 'El trío gana si junta 6 mangos en la cesta antes de que amanezca (45 s). Si no, gana el Silbón.',
     como: { tactil: 'Joystick · A = silbido (Silbón) / linterna (trío)', teclado: 'WASD o flechas · ESPACIO' },
     roles: {
       solo: {
         obj: '¡ERES EL SILBÓN! Toca al trío en la oscuridad. La luz te espanta: linternas y bombillo.',
         como: { tactil: 'Joystick: caminar · A: silbar (1 s los ves a todos)', teclado: 'WASD caminar · ESPACIO silbar' },
-        demos: [{ id: 'mover', txt: 'Tócalos y se van al chinchorro 4 s' }, { id: 'robar', txt: 'Silba (A): 1 s los ves a todos. Si no silbas, se te sale solo' }]
+        demos: [{ id: 'mover', txt: 'Tócalos y se van al chinchorro 6 s' }, { id: 'robar', txt: 'Silba (A): 1 s los ves a todos. Si no silbas, se te sale solo' }]
       },
       trio: {
         obj: 'Mangos al rancho antes del amanecer. Silbido FUERTE = está lejos · suave = ¡CERCA!',
@@ -210,7 +210,11 @@ FIESTA.LIVE.add('f_silbon', {
       if (q.lleva || now < q.frz) return;
       for (j = 0; j < objs.length; j++) {
         o = objs[j];
-        if (!activo(o, now) || hyp(q.x - o.x, q.y - o.y) > PICK) continue;
+        if (!activo(o, now)) continue;
+        // Barrer el tramo recorrido entre cuadros para no atravesar el borde del mango.
+        var dx = q.x - q.px, dy = q.y - q.py, d2 = dx * dx + dy * dy;
+        var u = d2 && d2 < PICK * PICK ? cl(((o.x - q.px) * dx + (o.y - q.py) * dy) / d2, 0, 1) : 1;
+        if (hyp(q.px + dx * u - o.x, q.py + dy * u - o.y) > PICK) continue;
         if (p === c.yo) {
           if (Object.keys(pend).length) return;
           pend[o.id] = 1;
@@ -264,6 +268,23 @@ FIESTA.LIVE.add('f_silbon', {
     }
 
     /* ───── movimiento ───── */
+    /* inercia: el cuerpo tarda un instante en tomar velocidad y otro (más corto) en frenar o devolverse */
+    function arranca(q, tx, ty, dt) {
+      var vx = q.wx || 0, vy = q.wy || 0, k = 1 - Math.exp(-((!tx && !ty) || tx * vx + ty * vy < 0 ? 24 : 17) * dt);
+      q.wx = vx + (tx - vx) * k; q.wy = vy + (ty - vy) * k;
+      if (!tx && !ty && q.wx * q.wx + q.wy * q.wy < 9) { q.wx = 0; q.wy = 0; }
+    }
+    /* los cuerpos no se atraviesan: cada dueño aparta el suyo */
+    function aparta(p, dt) {
+      var q = P[p], a;
+      for (a = 0; a < n; a++) {
+        if (a === p || isSolo(a) || P[a].frz > c.ahora()) continue;
+        var dx = q.x - P[a].x, dy = (q.y - P[a].y) * 1.2, d = Math.sqrt(dx * dx + dy * dy), pu;
+        if (d >= CUERPO) continue;
+        if (d < 0.01) { dx = p < a ? -1 : 1; dy = 0; d = 1; }
+        pu = Math.min(CUERPO - d, 110 * dt); q.x += dx / d * pu; q.y += dy / d * pu / 1.2;
+      }
+    }
     function velo(q, dt) { if (dt > 0) { q.vx = q.vx * 0.75 + (q.x - q.px) / dt * 0.25; q.vy = q.vy * 0.75 + (q.y - q.py) / dt * 0.25; } q.px = q.x; q.py = q.y; }
     function silba(p, now) {
       var q = P[p];
@@ -289,13 +310,14 @@ FIESTA.LIVE.add('f_silbon', {
       if (m > 1) { e = { x: e.x / m, y: e.y / m }; }
       if (now < 0) { velo(q, dt); return; }
       if (isSolo(p)) {
-        q.x += e.x * SPD_S * SPF[fase(now)] * dt; q.y += e.y * SPD_S * SPF[fase(now)] * dt; resolve(q, RB, true, now);
+        arranca(q, e.x * SPD_S * SPF[fase(now)], e.y * SPD_S * SPF[fase(now)], dt); q.x += q.wx * dt; q.y += q.wy * dt; resolve(q, RB, true, now);
         if (taps > 0) silba(p, now);
         else if (now - Math.max(q.ultS, 0) >= AUTO[fase(now)]) silba(p, now);     // no se aguanta: si no silba, se le sale solo (y cada vez más seguido)
       } else {
-        if (now < q.frz) { var hc = casa(p); q.x = hc.x; q.y = hc.y; q.l = 0; velo(q, dt); return; }
-        q.x += e.x * SPD_T * dt; q.y += e.y * SPD_T * dt; resolve(q, RB, false, now);
-        if (taps > 0 && now >= q.nextL) { q.linT = now; q.nextL = now + LIN_T + LIN_CD; if (p === c.yo) SND(520, 0.06, 'square', 0.04, 120); }
+        if (now < q.frz) { var hc = casa(p); q.x = hc.x; q.y = hc.y; q.l = 0; q.wx = 0; q.wy = 0; velo(q, dt); return; }
+        arranca(q, e.x * SPD_T, e.y * SPD_T, dt); q.x += q.wx * dt; q.y += q.wy * dt; aparta(p, dt); resolve(q, RB, false, now);
+        if (taps > 0) q.luzHasta = now + .12;
+        if (now <= q.luzHasta && now >= q.nextL) { q.luzHasta = -1; q.linT = now; q.nextL = now + LIN_T + LIN_CD; if (p === c.yo) SND(520, 0.06, 'square', 0.04, 120); }
         q.l = now < q.linT + LIN_T ? 1 : 0;
         q.hist.push({ t: now, x: q.x, y: q.y, l: q.l }); while (q.hist.length && q.hist[0].t < now - 1.2) q.hist.shift();
         recoge(p, now);
@@ -527,7 +549,7 @@ FIESTA.LIVE.add('f_silbon', {
           persona(p, ox + q.x, oy + q.y, now, fz, linV(p));
           if (soyS && revelado(now)) txt('!', ox + q.x, oy + q.y - 112, 18, '#ffd23f', 0, true);
           if (fz) txt('zZz', ox + q.x + 14, oy + q.y - 70 - Math.sin(absT * 3) * 3, 11, '#c8b8ff', 0, true);
-          txt(p === yo ? 'TÚ' : String(asiento(p).name || '').slice(0, 7), ox + q.x, oy + q.y + 14, 11, p === yo ? '#ffd23f' : '#fffdf2', 0, true);
+          txt(p === yo ? 'TÚ' : String(asiento(p).corto || asiento(p).name || '').slice(0, 8), ox + q.x, oy + q.y + 14, 11, p === yo ? '#ffd23f' : '#fffdf2', 0, true);
           if (p === yo && !fz) poly([[ox + q.x - 8, oy + q.y - 106], [ox + q.x + 8, oy + q.y - 106], [ox + q.x, oy + q.y - 94]], '#ffd23f', 3);
           if (p === yo) dibujaOido(ox + q.x, oy + q.y - 130, now);
         }
@@ -547,9 +569,9 @@ FIESTA.LIVE.add('f_silbon', {
       var my = 86, eN = Math.min(ent, need), f = fase(Math.max(0, now)), falta = Math.max(0, Math.ceil(dur - Math.max(0, now))), chico = G.w < 500;
       ctx.save(); ctx.globalAlpha = 0.8; rr(G.cx - 150, my - 16, 300, 50, 10, INK, 0); ctx.restore();
       ell(G.cx - 126, my, 9, 10, '#ffb02e', 2.5);
-      txt('MANGOS ' + eN + '/' + need, G.cx - 46, my + 1, 19, eN >= need ? '#5cff7a' : '#ffd23f', 0, true);
+      txt('MANGOS ' + eN + '/' + need, G.cx - 54, my + 1, 15, eN >= need ? '#5cff7a' : '#ffd23f', 0, true);
       /* el amanecer: la barrita del sol que sale (el reloj del trío) */
-      txt('AMANECE EN ' + falta + ' s', G.cx + 82, my + 1, 13, f === 2 ? (Math.sin(absT * 10) > 0 ? '#ff6a5a' : '#ffd23f') : '#fffdf2', 0, true);
+      txt('AMANECE EN ' + falta + ' s', G.cx + 78, my + 1, 12, f === 2 ? (Math.sin(absT * 10) > 0 ? '#ff6a5a' : '#ffd23f') : '#fffdf2', 0, true);
       ctx.save(); ctx.globalAlpha = 0.6; rr(G.cx - 136, my + 18, 272, 6, 3, '#2a2240', 0); ctx.restore();
       rr(G.cx - 136, my + 18, 272 * cl(Math.max(0, now) / dur, 0, 1), 6, 3, f === 2 ? '#ff8a3a' : f === 1 ? '#7a6ad0' : '#4a5ab0', 0);
       /* la regla en pantalla (siempre): se entiende en 3 segundos */
@@ -665,7 +687,7 @@ FIESTA.LIVE.add('f_silbon', {
     }
     function montar3D() {
       var T = THREE, pl = PAL3[lv], k, j;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, pl.nb[0], pl.nb[1]], fov: 32 });
+      var esc = V3.escena({ juego: 'silbon', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, pl.nb[0], pl.nb[1]], fov: 32 });
       if (!esc) return null;
       esc.luces.hemi.color.set(pl.hemi[0]); esc.luces.hemi.groundColor.set(pl.hemi[1]); esc.luces.hemi.intensity = pl.hemi[2];
       esc.luces.sol.color.set(pl.sol[0]); esc.luces.sol.intensity = pl.sol[1]; esc.luces.sol.position.set(pl.solP[0], pl.solP[1], pl.solP[2]);
@@ -725,6 +747,18 @@ FIESTA.LIVE.add('f_silbon', {
       var cestaM = [];
       for (k = 0; k < need; k++) { var mm = mango3D(T); mm.scale.setScalar(.75); mm.position.set(cxC + Math.cos(k * 2.4) * (.12 + .1 * (k % 3)), .5 + Math.floor(k / 4) * .16, czC + Math.sin(k * 2.4) * (.12 + .1 * (k % 3))); mm.visible = false; S3.add(mm); cestaM.push(mm); }
       var hz = WZ(LY + 6), hx = 44 * ESX + .3;
+      V3.detalle(S3, 'Faroles del llano', function (d) {
+        [-1,1].forEach(function (s) {
+          var x=rx+s*(hx+.2);
+          d.tubo(0xffb342,x,2.16,hz,.39,.59);
+          d.oval(0xffec94,x,2.12,hz+.15,.23,.46,.21);
+          for(var i=-1;i<=1;i+=2) {
+            d.tubo(0x462e34,x,2.15+i*.32,hz,.58,.13);
+            d.tubo(0x50342b,x+i*.21,2.15,hz,.05,.64);
+          }
+          d.aro(0xcb8440,x,2.62,hz,.27);
+        });
+      });
       [-1, 1].forEach(function (sg) { var pc = M(new T.CylinderGeometry(.1, .12, 1.8, 6), '#5a4026', { g: .05 }); pc.position.set(rx + sg * (hx + .2), .9, hz); S3.add(pc); });
       var pts = [], i3;
       for (i3 = 0; i3 <= 16; i3++) { var u3 = i3 / 16; pts.push(new T.Vector3(-hx + 2 * hx * u3, -Math.sin(u3 * Math.PI) * 1.05, 0)); }
@@ -732,6 +766,13 @@ FIESTA.LIVE.add('f_silbon', {
       var chin = new T.Group(); chin.position.set(rx, 1.5, hz); S3.add(chin);
       var tela = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 24, .32, 6, false), new T.MeshToonMaterial({ map: rayas, gradientMap: GM }));
       V3.borde(tela, .03); tela.scale.z = .45; tela.receiveShadow = true; tela.castShadow = true; chin.add(tela);
+      V3.detalle(chin, 'Flecos del chinchorro', function (d) {
+        for(var i=0;i<=18;i++) {
+          var u=i/18,x=hx*(2*u-1),y=-Math.sin(u*Math.PI)*1.05;
+          d.tubo(0xf0ca86,x,y-.34,.06,.044,.26);
+          d.oval(i%2?0xe75542:0xffcb38,x,y-.51,.06,.112,.177,.11);
+        }
+      });
       /* la casita va detrás del chinchorro, baja, y se vuelve transparente si alguien queda cerca (no tapa a nadie) */
       var casaZ = WZ(AY1) + 4.4, casaG = new T.Group(); casaG.position.set(rx - .5, 0, casaZ); S3.add(casaG);
       var mPared = V3.toon('#c8a878', { nuevo: true }), mTecho = V3.toon('#b89548', { nuevo: true }); mPared.transparent = true; mTecho.transparent = true;
@@ -784,7 +825,7 @@ FIESTA.LIVE.add('f_silbon', {
           var sil = silbon3D(T, colS); S3.add(sil.g); sil.x = sil.px = WX(P[k].x); sil.z = sil.pz = WZ(P[k].y);
           pjs.push(sil); continue;
         }
-        var pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35 }); S3.add(pj.g);
+        var pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35, asiento: k }); S3.add(pj.g);
         var ar = aro(.95, .2, colS, .85);
         var lint = new T.Group(), lc = M(new T.CylinderGeometry(.06, .07, .32, 6), '#c8c8d0', { g: .08 }); lc.rotation.x = Math.PI / 2; lint.add(lc);
         var lente = new T.Mesh(new T.CylinderGeometry(.075, .075, .04, 8), tn('#fff6b0', { em: '#fff2a0', emI: 2 })); lente.rotation.x = Math.PI / 2; lente.position.z = .17; lint.add(lente);
@@ -804,7 +845,7 @@ FIESTA.LIVE.add('f_silbon', {
       var onda = aro(1, .08, 0xc8b8ff, 0); onda.visible = false;
       var ondaO = aro(1, .045, 0xffffff, 0); ondaO.visible = false;                                   // el aro de distancia del trío
       var part = V3.particulas(esc, 500);
-      esc.encuadrar(fx1 - fx0 + 2, fz1 - fz0 + 3, new T.Vector3(0, 0, .9), .82);
+      esc.grupo(.85); esc.encuadrar(fx1 - fx0 + 2, fz1 - fz0 + 3, new T.Vector3(0, 0, .9), .82);
       return { esc: esc, pjs: pjs, part: part, arboles: arboles, hojas: hojas, vacas: vacas, manada: manada, carril: carril, espT: -9, base: { hemi: pl.hemi[2], sol: pl.sol[1], far: pl.nb[1] }, bruma: bruma, luci: luci, chin: chin, charcoR: charcoR, aroE: aroE,
         cestaM: cestaM, cesta: cesta, casa: { z: casaZ, x: rx - .5, mats: [mPared, mTecho], bordes: [pared.children[0], techo.children[0]], a: 1 }, bombillo: bombillo, luzR: luzR, luzV: luzV, flecha: flecha, onda: onda, ondaO: ondaO, mangos: {}, viento: -1, veia: false, latT: -9, finHecho: false, pl: pl };
     }
@@ -988,7 +1029,7 @@ FIESTA.LIVE.add('f_silbon', {
         if (!s3.pj.g.visible) continue;
         var fz = frzV(p, now);
         pt = V.esc.proyectar(s3.x, 0, s3.z + (fz ? .7 : 1.1));
-        txt(p === yo ? 'TÚ' : String(asiento(p).name || '').slice(0, 7), pt.x, pt.y, 12, p === yo ? '#ffd23f' : '#fffdf2', 0, true);
+        v3.esc.etiqueta(pt, String(asiento(p).corto || asiento(p).name || '').slice(0, 8), p === yo);
         if (fz) { var pz2 = V.esc.proyectar(s3.x + .5, 2.9 + Math.sin(absT * 3) * .15, s3.z); txt('zZz', pz2.x, pz2.y, 12, '#c8b8ff', 0, true); }
         else if (soyS && revelado(now)) { var pe = V.esc.proyectar(s3.x, 3.6, s3.z); txt('!', pe.x, pe.y, 22, '#ffd23f', 0, true); }
       }
@@ -1109,7 +1150,7 @@ FIESTA.LIVE.add('f_silbon', {
         }
         if (ty === 'atrapado') {
           if (!num(d.n) || d.n <= q.nAtr || !num(d.x) || !num(d.y)) return;
-          q.nAtr = d.n; atrTot++;
+          atrTot += d.n - q.nAtr; q.nAtr = d.n;                                  // n es acumulado: si se perdió un aviso, el siguiente pone el conteo al día
           var lid = typeof d.id === 'string' && d.id ? d.id : null;
           if (lid) { gastado[lid] = 1; if (taken[lid] === undefined) taken[lid] = p; nuevoCaido('r' + p + '_' + d.n, cl(d.x, AX0, AX1), cl(d.y, AY0, AY1), now, valor(lid) > 1); }
           q.lleva = null;
@@ -1131,6 +1172,13 @@ FIESTA.LIVE.add('f_silbon', {
       concede: function (id, p) { if (p >= 0) toma(String(id), p); },
       alCpu: function (p) { plan[p] = planNuevo(); P[p].grace = Math.max(P[p].grace, c.ahora() + 0.6); if (P[p].remSt && P[p].frz < c.ahora()) P[p].frz = c.ahora() + 1.5; },
       alHum: function (p, o) { if (o && num(o.x) && num(o.y)) { P[p].x = o.x; P[p].y = o.y; } plan[p] = planNuevo(); },
+      estadoA: function (p) {
+        var t = c.ahora();
+        var q = P[p];
+        if (isSolo(p)) return { texto: revelado(t) ? '¡LOS VES!' : 'SILBAR', seg: Math.max(FIRST, q.nextS) - t, total: SIL_CD };
+        if (t < q.frz) return { texto: 'VOLVER', seg: q.frz - t, total: FRZ };
+        return { texto: q.l ? 'LUZ' : 'LINTERNA', seg: q.nextL - t, total: LIN_CD + LIN_T };
+      },
       scores: function () {                                    // aditivo y comparable (M3 DM3-3): el ganador lo decide compara('1v3', …)
         var out = [], p, falta = need - Math.min(ent, need);
         for (p = 0; p < n; p++) out.push(isSolo(p) ? PTS * falta : PTS / 2);

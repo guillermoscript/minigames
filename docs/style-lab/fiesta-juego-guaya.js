@@ -214,8 +214,15 @@ FIESTA.LIVE.add('f_guaya', {
         return;
       }
       var e = c.eje(p), taps = c.tap(p, 'a');
-      if (now >= 0 && Math.abs(e.y) > 0.5 && now >= q.lCd) {                // ↑ = guaya de atrás (0), ↓ = la de adelante (2)
-        var nl = cl(q[isSolo(p) ? 'cur' : 'l'] + (e.y > 0 ? 1 : -1), 0, NL - 1);
+      // Una pulsación breve al terminar el cambio de carril no se pierde.
+      if (now >= 0 && Math.abs(e.y) > .5 && (isSolo(p) || q.st === 0)) {
+        var dir = e.y > 0 ? 1 : -1;
+        if (q.palanca !== dir) { q.carrilHasta = now + .09; q.dirCarril = dir; }
+        q.palanca = dir;
+      } else q.palanca = 0;
+      if (now >= 0 && (q.palanca || now <= q.carrilHasta) && now >= q.lCd) {
+        q.carrilHasta = -1;                // ↑ = guaya de atrás (0), ↓ = la de adelante (2)
+        var nl = cl(q[isSolo(p) ? 'cur' : 'l'] + (q.palanca || q.dirCarril), 0, NL - 1);
         if (isSolo(p)) { if (nl !== q.cur) { q.cur = nl; q.lCd = now + LANE_CD; } }
         else if (q.st === 0 && nl !== q.l) { q.l = nl; q.lCd = now + LANE_CD; if (p === c.yo && !v3) SND(520, 0.05, 'square', 0.03); }
       }
@@ -347,7 +354,7 @@ FIESTA.LIVE.add('f_guaya', {
         if (soloVe && nie && q.st !== 2) continue;
         var X = sx(G, q.x), Y = sy(G, q.x, q.l) - (enAire(p, now) ? 18 * Math.sin((now - q.js) / JUMP_T * Math.PI) : 0) + (q.st === 1 ? 26 : 0);
         c.util.pj(asiento(p).ch, X, Y - 12, 26 * s, { animo: q.st === 1 ? 'perder' : null, sombra: false });
-        txt(p === yo ? 'TÚ' : String(asiento(p).name || '').slice(0, 7), X, Y - 34 * s, 10, p === yo ? '#ffd23f' : '#fffdf2', 0, true);
+        txt(p === yo ? 'TÚ' : String(asiento(p).corto || asiento(p).name || '').slice(0, 8), X, Y - 34 * s, 10, p === yo ? '#ffd23f' : '#fffdf2', 0, true);
       }
       c.util.pj(asiento(soloI).ch, sx(G, L) + 30 * s, sy(G, L, 0) - 30, 40 * s, { animo: now - P[soloI].tap < 0.3 ? 'celebrar' : null, sombra: false });
       if (nie) { ctx.save(); ctx.globalAlpha = 0.45; rr(G.f.x0, 120, G.f.x1 - G.f.x0, 300, 0, '#c8d0e0', 0); ctx.restore(); }
@@ -402,8 +409,9 @@ FIESTA.LIVE.add('f_guaya', {
     };
     function montar3D() {
       var T = THREE, pl = PAL3[lv], k, j;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: pl.niebla, fov: 32 });
+      var esc = V3.escena({ juego: 'guaya', suelo: suelo, fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: pl.niebla, fov: 32 });
       if (!esc) return null;
+      esc.toma = false;                                       // el solo está bajo el techo de la estación: de cerca lo tapa el cartel
       esc.luces.hemi.color.set(pl.hemi[0]); esc.luces.hemi.groundColor.set(pl.hemi[1]); esc.luces.hemi.intensity = pl.hemi[2];
       esc.luces.sol.color.set(pl.sol[0]); esc.luces.sol.intensity = pl.sol[1];
       if (lv === 2) esc.luces.sol.position.set(-26, 12, 6);
@@ -459,6 +467,16 @@ FIESTA.LIVE.add('f_guaya', {
         var po = M(new T.CylinderGeometry(.22, .55, ht, 6), '#7a7a88', { g: .03 }); po.position.set(xt, bt + ht / 2, -ZL * 1.6); S3.add(po);
         var po2 = M(new T.CylinderGeometry(.22, .55, ht, 6), '#7a7a88', { g: .03 }); po2.position.set(xt, bt + ht / 2, ZL * 1.6); S3.add(po2);
         var tr = M(new T.BoxGeometry(.4, .4, ZL * 3.4), '#e8553d', { g: .04 }); tr.position.set(xt, yt - .45, 0); S3.add(tr);
+        V3.detalle(S3, 'Poleas del teleférico', function (d) {
+          for(var i=-1;i<=1;i++) {
+            d.caja(0x374463,0,-.55,i*ZL,1.7,.21,.38);
+            for(var j=-1;j<=1;j+=2) {
+              d.tubo(0x252a40,j*.55,-.33,i*ZL,.61,.29,0,0,Math.PI/2);
+              d.tubo(0xffb020,j*.55,-.33,i*ZL,.38,.32,0,0,Math.PI/2);
+            }
+          }
+          for(i=0;i<9;i++) d.caja(i%2 ? 0x202a40 : 0xffc329,0,-.46,(i-4)*ZL*.34,.44,.42,ZL*.31);
+        }).position.set(xt,yt,0);
       }
       /* las tres guayas: una malla por guaya con su material (roja con cabina, verde/azul con la ráfaga) */
       var guayas = [];
@@ -483,7 +501,7 @@ FIESTA.LIVE.add('f_guaya', {
       /* el trío corre por encima de la guaya; el operario arriba con su palanca */
       var pjs = [];
       for (k = 0; k < n; k++) {
-        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: isSolo(k) ? 1.3 : 1.05 });
+        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: isSolo(k) ? 1.3 : 1.05, asiento: k, fijo: 1 });
         S3.add(pj.g);
         pjs.push({ pj: pj, x: 0, z: isSolo(k) ? 0 : Z3L(P[k].l), stC: 0, jsC: -9, vientoT: 0 });
         if (isSolo(k)) pj.g.position.set(X3(L) + 2.6, Y3(L) + .1, 1.6);
@@ -529,6 +547,17 @@ FIESTA.LIVE.add('f_guaya', {
       var techo = M(new T.BoxGeometry(2.6, .3, 2.1), col, { g: .03 }); techo.position.y = -1.3; caja.add(techo);
       var pared = M(new T.BoxGeometry(2.6, 1.6, 2.1), col, { g: .025 }); pared.position.y = -2.4; caja.add(pared);
       var vidrio = M(new T.BoxGeometry(2.65, .6, 2.15), noche ? '#ffd36a' : '#bfe7ff', { borde: false, em: noche ? '#ffb030' : null, emI: .8 }); vidrio.position.y = -2.1; caja.add(vidrio);
+      V3.detalle(caja, 'Cabina del Ávila', function (d) {
+        for(var s=-1;s<=1;s+=2) {
+          d.caja(0xfff3d9,0,-2.52,s*1.065,2.64,.12,.08);
+          d.caja(0x263344,0,-3.18,s*1.071,2.69,.13,.09);
+          for(var i=-1;i<=1;i++) d.caja(0x294158,i*.85,-2.1,s*1.09,.075,.68,.06);
+          d.tubo(0xffc42c,s*1.05,-1.09,0,.15,.25);
+          d.caja(0xf1fbff,s*.46,-2.08,1.095,.1,.55,.013,-.45);
+        }
+        d.aro(0xffdb40,0,-2.84,1.073,.44);
+        d.oval(0x255993,0,-2.84,1.07,.4,.4,.06);
+      });
       return { g: g3, caja: caja };
     }
     function luzFase(V, fz, nie, t) {
@@ -665,7 +694,7 @@ FIESTA.LIVE.add('f_guaya', {
         var s3 = v3.pjs[k], pt;
         if (isSolo(k)) pt = v3.esc.proyectar(X3(L) + 2.6, Y3(L) - .6, 1.6);
         else { if (c.yo === soloI && enNiebla(now) && P[k].st !== 2) continue; pt = v3.esc.proyectar(X3(s3.x), Y3(s3.x) - .7, s3.z + .8); }
-        txt(k === c.yo ? 'TÚ' : String(asiento(k).name || '').slice(0, 7), pt.x, pt.y, 12, k === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+        v3.esc.etiqueta(pt, String(asiento(k).corto || asiento(k).name || '').slice(0, 8), k === c.yo);
       }
       marcador(f);
       if (flash > 0) { ctx.save(); ctx.globalAlpha = flash * 0.2; rr(f.x0, 0, f.x1 - f.x0, 600, 0, '#ffffff', 0); ctx.restore(); }
@@ -745,6 +774,13 @@ FIESTA.LIVE.add('f_guaya', {
           else { if (num(o.x)) P[p].x = cl(o.x, 0, L); P[p].l = cl(Math.round(o.l), 0, NL - 1); if (num(o.st)) P[p].st = o.st; if (num(o.j)) P[p].js = o.j > 0 ? (o.j - 1) / 1000 : -9; }
         }
         plan[p].tgt = -1; plan[p].wl = -1;
+      },
+      estadoA: function (p) {
+        var t = c.ahora();
+        var q = P[p];
+        if (isSolo(p)) return { texto: 'SOLTAR ' + (q.cur + 1), seg: q.nextShake - t, total: CDF[fase(t)] };
+        if (q.st === 1) return { texto: 'VOLVER', seg: q.fallEnd - t, total: FALL_T };
+        return { texto: q.st === 2 ? '¡META!' : 'SALTAR', seg: q.js + JUMP_CD - t, total: JUMP_CD };
       },
       scores: function () {                                  // umbral (M3 DM3-3): el ganador lo decide compara('1v3', …), no este archivo
         var out = [], p, cn = Math.min(T, cruzaron());

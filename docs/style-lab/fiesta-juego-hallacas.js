@@ -137,7 +137,13 @@ FIESTA.LIVE.add('f_hallacas', {
       }
     })();
     function evAt(now) { for (var j = 0; j < EV.length; j++) if (now >= EV[j].ta && now < EV[j].t1) return EV[j]; return null; }
-    function toca(q, e) { return !!role[q] && e.rol.indexOf(role[q]) >= 0; }
+    function toca(q, e) {
+      // Un equipo sin producción no puede ganar solo recogiendo turrones.
+      if (e.k === 'turron') {
+        var masero = role[q] === 'm' ? q : mate[q];
+        if (masero < 0 || !(Q[masero].qa || Q[masero].qb)) return false;
+      }
+      return !!role[q] && e.rol.indexOf(role[q]) >= 0; }
     function resuelto(q, e) { return Q[q].eo >= e.i; }
     function responde(q, now) { var e = evAt(now); return e && toca(q, e) && !resuelto(q, e) && now >= e.w0 && now < e.w1 ? e : null; }
     function ciego(q, now) { var e = evAt(now); return !!e && e.k === 'luz' && now >= e.t0 && toca(q, e) && !resuelto(q, e); }
@@ -193,7 +199,12 @@ FIESTA.LIVE.add('f_hallacas', {
       if (now >= Z.fUntil) return -1;
       var e = c.eje(q), mag = Math.sqrt(e.x * e.x + e.y * e.y);
       if (!Z.arm) { if (mag < 0.35) Z.arm = true; return 0; }
-      if (mag > 0.65) return (e.x * DIRV[d][0] + e.y * DIRV[d][1]) / mag > 0.7 ? 1 : -1;
+      if (mag > .65) {
+        // Una diagonal ambigua puede corregirse sin perder la masa. El reloj sigue corriendo.
+        var alineacion = (e.x * DIRV[d][0] + e.y * DIRV[d][1]) / mag;
+        if (alineacion > .70) return 1;
+        if (alineacion < .42) return -1;
+      }
       return 0;
     }
     function empiezaFlick(Z, now) { Z.ph = 6; Z.fUntil = now + FLICK_T / pace(now) + 0.15; Z.arm = false; }
@@ -242,7 +253,7 @@ FIESTA.LIVE.add('f_hallacas', {
         return;
       }
       if (Z.ph === 1) {
-        var e = c.eje(q), sp = CUR * (bst ? HELP_SPD : 1);
+        var e = c.eje(q), sp = CUR * (bst ? HELP_SPD : 1) / Math.max(1, Math.sqrt(e.x * e.x + e.y * e.y));
         Z.x += e.x * sp * dt; Z.y += e.y * sp * dt;
         var d = Math.sqrt(Z.x * Z.x + Z.y * Z.y); if (d > CR) { Z.x *= CR / d; Z.y *= CR / d; }
         if (ta > 0) {
@@ -264,7 +275,7 @@ FIESTA.LIVE.add('f_hallacas', {
           Z.knN++; if (!hit) Z.mi++; Z.lock = now + LOCK_T;
           if (Z.knN >= Z.K) {
             var errs = Z.mi + Z.ad * 0.5 + (Z.pg === 1 ? 0 : 1), bien = errs <= 1;
-            Z.pts += bien ? (bono(now) ? BONO : 1) : -1; if (bien) Z.sBien++; else Z.sMal++; if (Z.pg === 1) Z.sPg++; Z.sNudoMal += Z.mi; Z.sc = Math.max(0, Z.pts); Z.n++;
+            Z.pts = Math.max(0, Z.pts + (bien ? (bono(now) ? BONO : 1) : -1)); if (bien) Z.sBien++; else Z.sMal++; if (Z.pg === 1) Z.sPg++; Z.sNudoMal += Z.mi; Z.sc = Math.max(0, Z.pts); Z.n++;
             Z.ph = bien ? 4 : 5; Z.fUntil = now + RES_T; Z.flash = 1;
           }
         }
@@ -378,7 +389,7 @@ FIESTA.LIVE.add('f_hallacas', {
       api.eje(0, 0);
       if (Z.ph === 2) {
         var tm = TM[lv - 1] / pace(now);
-        if (pl.tp < 0) pl.tp = nextCross(Math.max(now, Z.lock), tm) + gauss(R) * (0.11 - 0.07 * sk) * bl;
+        if (pl.tp < 0) pl.tp = nextCross(Math.max(now, Z.lock), tm) + gauss(R) * (0.095 - 0.07 * sk) * bl;
         if (now >= pl.tp && now >= Z.lock) { api.press('a'); pl.tp = -1; }
         return;
       }
@@ -411,7 +422,7 @@ FIESTA.LIVE.add('f_hallacas', {
         if (sz > 0) { var ok = Math.abs(sz - tg) <= tol; rr(10, 106, Math.max(2, sz * 100), 9, 4, ok ? '#fff6b0' : '#ff9a5a', 0); line([[10 + sz * 100, 103], [10 + sz * 100, 118]], 2.5, '#fffdf2'); }
         var atM = aturdido(m, now);
         txt(atM ? '¡SE BOTÓ LA OLLA!' : cgM ? 'B: PRENDE LA VELA' : Zm.ph === 6 ? '¡ONOTO! EMPUJA ' + DIRS[DIR[Math.min(Zm.n, NMAX)]] : Zm.ph === 4 ? '¡CINTA LLENA!' : Zm.ph === 7 ? '¡AYUDANDO!' : Zm.ph === 8 ? '¡TIEMPO!' : 'MASA ' + (lv === 1 ? '' : tg < 0.5 ? 'CHICA' : 'GRANDE'), 60, 66, 10, Zm.ph === 4 ? '#ff6a4a' : '#5a3a28', 0, true);
-        txt((m === yo ? 'TÚ' : String(asiento(m).name || '').slice(0, 7)) + ' · ' + Zm.sc, 60, 135, 11, m === yo ? '#ffd23f' : '#fffdf2', 0, true);
+        txt((m === yo ? 'TÚ' : String(asiento(m).corto || asiento(m).name || '').slice(0, 8)) + ' · ' + Zm.sc, 60, 135, 11, m === yo ? '#ffd23f' : '#fffdf2', 0, true);
         if (Zm.ph === 2) txt('¡BUENA!', 60, 76, 13, '#2c8a3a', 0, true); else if (Zm.ph === 3) txt(Zm.bad === 1 ? '¡CORTA!' : Zm.bad === 3 ? '¡SIN ONOTO!' : '¡PASADA!', 60, 76, 13, '#c0392b', 0, true);
       }
       /* cinta de 3 puestos */
@@ -442,7 +453,7 @@ FIESTA.LIVE.add('f_hallacas', {
         var KK = Za.ph === 2 || Za.ph === 4 || Za.ph === 5 ? nudosK(now) : 3;
         for (j = 0; j < KK; j++) ell(254 + j * 13, 31, 4.5, 4.5, j < Za.knN ? '#fffdf2' : 'rgba(20,16,28,.3)', 1.5);
         txt(aturdido(a, now) ? '¡SE LLEVÓ EL GUISO!' : sinGas(a, now) ? 'SIN GAS: B×' + (GAS_N - Za.ch) : ciego(a, now) ? 'B: PRENDE LA VELA' : Za.ph === 6 ? '¡ACEITUNAS! EMPUJA ' + DIRS[DIRA[Math.min(Za.n, NMAX)]] : Za.ph === 0 ? 'ESPERANDO HOJA' : Za.ph === 3 ? '¡MASA MALA!' : Za.ph === 7 ? '¡AYUDANDO!' : Za.ph === 8 ? '¡TIEMPO!' : Za.ph === 1 ? 'GUISO' : Za.ph === 2 ? 'NUDOS' : '', 300, 66, 9, '#5a3a28', 0, true);
-        txt((a === yo ? 'TÚ' : String(asiento(a).name || '').slice(0, 7)) + ' · ' + Za.sc, 300, 135, 11, a === yo ? '#ffd23f' : '#fffdf2', 0, true);
+        txt((a === yo ? 'TÚ' : String(asiento(a).corto || asiento(a).name || '').slice(0, 8)) + ' · ' + Za.sc, 300, 135, 11, a === yo ? '#ffd23f' : '#fffdf2', 0, true);
         if (Za.ph === 4) txt('¡BIEN AMARRADA!', 306, 31, 10, '#2c8a3a', 0, true); else if (Za.ph === 5) txt('¡MAL AMARRADA! -1', 306, 31, 10, '#c0392b', 0, true);
       }
       ctx.restore();
@@ -491,7 +502,7 @@ FIESTA.LIVE.add('f_hallacas', {
     }
     function montar3D() {
       var T = THREE, pl = PAL3[lv], k, j;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 55, 140], fov: 32 });
+      var esc = V3.escena({ juego: 'hallacas', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 55, 140], fov: 32 });
       if (!esc) return null;
       pista3D();
       esc.luces.hemi.color.set(pl.hemi[0]); esc.luces.hemi.groundColor.set(pl.hemi[1]); esc.luces.hemi.intensity = pl.hemi[2];
@@ -501,6 +512,17 @@ FIESTA.LIVE.add('f_hallacas', {
       var yo = c.yo, myT = yo >= 0 && (eq[yo] === 0 || eq[yo] === 1) ? eq[yo] : 0;
       /* piso de baldosas del patio (en cuadros, sin pintar canvas) */
       var piso = new T.Mesh(new T.PlaneGeometry(90, 60), tn(pl.piso)); piso.rotation.x = -Math.PI / 2; piso.receiveShadow = true; S3.add(piso);
+      V3.detalle(S3, 'Tapices de Nochebuena', function (d) {
+        [-1,1].forEach(function (s) {
+          var x=s*9;
+          d.caja(0xad2139,x,.014,0,1.55,.025,13);
+          for(var i=-1;i<=1;i+=2) d.caja(0xffc568,x+i*.67,.03,0,.065,.01,13);
+          for(i=-5;i<=5;i+=2) {
+            for(var j=0;j<4;j++) d.oval(0xffe6a1,x,.044,i,.22,.02,1.06,0,j*Math.PI/4);
+            d.tubo(0x1b7957,x,.066,i,.3,.04);
+          }
+        });
+      });
       var bal = new T.PlaneGeometry(1.9, 1.9);
       for (j = 0; j < 12; j++) for (k = 0; k < 18; k++) if ((j + k) % 2) { var b0 = new T.Mesh(bal, tn(pl.piso2)); b0.rotation.x = -Math.PI / 2; b0.position.set(-17 + k * 2, .01, -12 + j * 2); b0.receiveShadow = true; S3.add(b0); }
       /* la casa: pared del fondo, puerta, ventanas (de noche encendidas), alero de tejas */
@@ -659,6 +681,14 @@ FIESTA.LIVE.add('f_hallacas', {
         var omA = M(new T.SphereGeometry(.08, 6, 4), '#2a2a34', { borde: false }); omA.position.y = .1; omT.add(omA);
         var esp = M(new T.CylinderGeometry(.5, .44, .14, 12), '#fffdf2', { borde: false }); esp.position.y = .6; esp.visible = false; ollaM.add(esp);
         L.ollaM = ollaM; L.ollaTapa = omT; L.espuma = esp; L.ollaI = -1;
+        V3.detalle(ollaM, 'Olla de peltre', function (d) {
+          d.tubo(0x296f79,0,.3,0,.833,.37);
+          for(var s=-1;s<=1;s+=2) {
+            d.aro(0x282640,s*.45,.45,0,.24);
+            d.aro(0xfee8c9,0,.3+s*.14,0,.83,Math.PI/2);
+          }
+          for(var i=-2;i<=2;i++) d.oval(0xfff6dc,.412*Math.sin(i*.48),.3,.412*Math.cos(i*.48),.073,.072,.076);
+        });
         var hornilla = new T.Group(); hornilla.position.set(AX + 2.4, TOPY + .02, z0 - .2); S3.add(hornilla);
         var hr = M(new T.TorusGeometry(.68, .06, 5, 16), '#2a2a34', { g: .02 }); hr.rotation.x = Math.PI / 2; hornilla.add(hr);
         var llamas = new T.Group(); hornilla.add(llamas);
@@ -679,7 +709,7 @@ FIESTA.LIVE.add('f_hallacas', {
       var pjs = [];
       for (k = 0; k < n; k++) {
         if (!role[k]) { pjs.push(null); continue; }
-        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35 }), sl = eq[k] === myT ? 0 : 1, bx = role[k] === 'm' ? MX : AX;
+        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35, asiento: k }), sl = eq[k] === myT ? 0 : 1, bx = role[k] === 'm' ? MX : AX;
         S3.add(pj.g);
         pjs.push({ pj: pj, sl: sl, bx: bx, x: bx, z: LZ[sl] + PJZ, px: bx, ph: Q[k].ph, knN: 0, mi: 0, hb: Q[k].hb, bocT: -9, fin: 0 });
       }
@@ -876,9 +906,13 @@ FIESTA.LIVE.add('f_hallacas', {
         var np = Zm && Za ? cl(Zm.n - Za.n, 0, BELT) : 0, usados = [false, false, false, false];
         for (j = 0; j < np; j++) {
           var idx = Za.n + j, it = L2.items[idx % 4], ud = it.userData; usados[idx % 4] = true;
-          if (ud.idx !== idx) { ud.idx = idx; ud.x = BELT_X0 + .3; var bueno = bitOf(Zm, idx) === 1; ud.h.material = V3.toon(bueno ? '#3f9a4a' : '#8a7a5a'); ud.m.material = V3.toon(bueno ? '#f2d27a' : '#9a8a70'); }
+          if (ud.idx !== idx) { ud.idx = idx; ud.entrada = t; ud.x = BELT_X0 + .3; var bueno = bitOf(Zm, idx) === 1; ud.h.material = V3.toon(bueno ? '#3f9a4a' : '#8a7a5a'); ud.m.material = V3.toon(bueno ? '#f2d27a' : '#9a8a70'); }
           var txB = BELT_X1 - .7 - j * 1.75; ud.x += (txB - ud.x) * Math.min(1, dt * 7);
-          it.visible = true; it.position.set(ud.x, TOPY + .2, L2.z - .3);
+          var avance = cl((t - ud.entrada) / .34, 0, 1);
+          var rebote = Math.sin(avance * Math.PI) * (1 - avance);
+          it.visible = true; it.position.set(ud.x, TOPY + .2 + rebote * .55, L2.z - .3);
+          it.rotation.z = .36 * rebote;
+          it.rotation.y = Math.sin(avance * Math.PI * 2) * (1 - avance) * .28;
         }
         for (k = 0; k < 4; k++) if (!usados[k]) { L2.items[k].visible = false; L2.items[k].userData.idx = -1; }
         /* amarrador */
@@ -925,14 +959,14 @@ FIESTA.LIVE.add('f_hallacas', {
       V.esc.render(dt);
       /* marcador por equipo (debajo de la barra del motor) */
       var tA = totEq(V.myT), tB = totEq(1 - V.myT);
-      rr(cx - 150, 74, 300, 30, 10, 'rgba(20,16,28,.55)', 0);
+      rr(cx - 150, 74, 300, 30, 10, '#202946', 2);
       txt((yo >= 0 ? 'TU EQUIPO ' : 'AZULES ') + tA, cx - 72, 89, 16, COL_EQ[V.myT] === '#2f6fdb' ? '#8fc0ff' : '#ff8a8a', 0, true);
       txt((yo >= 0 ? 'RIVALES ' : 'ROJOS ') + tB, cx + 72, 89, 16, COL_EQ[1 - V.myT] === '#2f6fdb' ? '#8fc0ff' : '#ff8a8a', 0, true);
       /* nombres sobre las cabezas y el estado de cada estación de tu mesón */
       for (k = 0; k < n; k++) {
         var S = V.pjs[k]; if (!S) continue;
         var Z = Q[k], pt = V.esc.proyectar(S.x, S.sl === 0 ? 3.75 : 3.6, S.z);
-        txt((k === yo ? 'TÚ' : String(asiento(k).name || '').slice(0, 7)) + ' · ' + Z.sc, pt.x, pt.y, S.sl === 0 ? 12 : 10, k === yo ? '#ffd23f' : '#fffdf2', 0, true);
+        txt((k === yo ? 'TÚ' : String(asiento(k).corto || asiento(k).name || '').slice(0, 8)) + ' · ' + Z.sc, pt.x, pt.y, S.sl === 0 ? 12 : 10, k === yo ? '#ffd23f' : '#fffdf2', 0, true);
         if (S.sl !== 0 || now < 0 || fin) continue;
         var L = V.lineas[0], lb = '', col = '#fffdf2', ps = V.esc.proyectar(role[k] === 'm' ? MX : AX, TOPY, L.z + 1.75);
         if (aturdido(k, now)) { lb = role[k] === 'm' ? '¡A LIMPIAR LA OLLA!' : (aturdido(k, now).k === 'fuego' ? '¡SE QUEMÓ EL GUISO!' : '¡SE LLEVÓ EL GUISO!'); col = '#ff6a4a'; }
@@ -948,9 +982,23 @@ FIESTA.LIVE.add('f_hallacas', {
         if (lb) txt(lb, ps.x, ps.y, 13, col, 0, true);
       }
       /* la regla en 3 segundos y los avisos */
-      var hint = role[yo] === 'a' ? 'STICK: guiso a la marca roja · A soltar · STICK a la flecha · A con la bolita en lo verde · B: emergencia' : role[yo] === 'm' ? 'MANTÉN A, SUELTA en el aro VERDE · luego STICK a la flecha · B: emergencia o ayudar' : 'Mira las dos líneas';
-      txt(hint, cx, 582, 12, '#fffdf2', 0, true);
-      if (now >= 0 && !fin && mas[V.myT] >= 0) { var mq = Q[mas[V.myT]], cola = [], kq; for (kq = 0; kq < 4; kq++) { var oq = ORD[Math.min(NMAX, mq.n + kq)]; cola.push(lv === 1 ? 'MASA' : oq < 0.5 ? 'chica' : 'GRANDE'); } txt('PEDIDOS: ' + cola.join(' > '), cx, 562, 12, '#ffd23f', 0, true); }
+      // Una indicación por paso, para no leer la receta completa a contrarreloj.
+      if (yo >= 0 && role[yo] && !fin) {
+        var local = Q[yo], paso = local.ph, hint = '';
+        if (responde(yo, now)) hint = 'B · ¡Atiende la emergencia!';
+        else if (paso === 6) hint = 'Mueve la palanca hacia la flecha';
+        else if (paso === 7) hint = '¡Ayudando a tu compañero!';
+        else if (role[yo] === 'm') hint = paso === 4 ? 'B · Ayuda a amarrar' : 'Mantén A y suelta en el aro verde';
+        else hint = paso === 1 ? 'Apunta al rojo y pulsa A' : paso === 2 ? 'Pulsa A al pasar por el verde' : 'B · Ayuda a preparar la masa';
+        var ancho = f.x1 - f.x0;
+        if (ancho > 560) {
+          var cola = [], mq = Q[mas[V.myT]];
+          if (mq && lv > 1) for (var kq = 0; kq < 3; kq++) cola.push(ORD[Math.min(NMAX, mq.n + kq)] < .5 ? 'CHICA' : 'GRANDE');
+          rr(cx - 167, cola.length ? 548 : 565, 334, cola.length ? 48 : 31, 11, '#202946', 2);
+          if (cola.length) txt(cola.join('   ›   '), cx, 561, 12, '#ffd23f', 0, true);
+          txt(hint, cx, 581, 14, '#fffdf2', 0, true);
+        }
+      }
       if (now > -1 && now < 2.6 && !c.practica && role[yo]) txt(role[yo] === 'm' ? '¡MASA EN EL ARO VERDE Y ONOTO!' : '¡GUISO EN LA ROJA, ACEITUNAS Y NUDOS!', cx, 140, 20, '#ffd23f', 0, true);
       var ban = banner(now, yo);
       if (ban) txt(ban.t, cx, 128, (ban.fase ? 24 : 19) + Math.sin(absT * 12), ban.col, 0, true);
@@ -1007,6 +1055,17 @@ FIESTA.LIVE.add('f_hallacas', {
         plan[q] = newPlan(); if (!(Z.ph === 1 || Z.ph === 2 || Z.ph === 6)) { Z.ph = 0; Z.sz = 0; Z.v = 0; Z.x = 0; Z.y = 0; Z.knN = 0; Z.mi = 0; Z.pg = -1; Z.kn = 0; } Z.pHeld = true;   // la hoja a medias (masa creciendo, guiso, onoto, nudos) sigue donde iba: un cambio de humano/CPU no la tira Z.hUntil = 0; Z.hcd = now + 1; Z.bUntil = 0; Z.ad = 0; Z.arm = false;
         Z.seenHb = m >= 0 ? Q[m].hb : 0; Z.pts = Z.sc;
       },
+      estadoA: function (p) {
+        var t = c.ahora();
+        var z = Q[p];
+        if (responde(p, t)) return { texto: '¡USA B!' };
+        if (z.ph === 6) return { texto: z.arm ? 'FLECHA' : 'CENTRA' };
+        if (role[p] === 'm') {
+          if (z.ph === 1 && Math.abs(z.sz - ORD[z.n]) <= TOL * (boosted(p, t) ? HELP_TOL : 1)) return { texto: '¡SUELTA!' };
+          return { texto: 'AMASAR' };
+        }
+        return { texto: z.ph === 1 ? 'GUISO' : z.ph === 2 ? 'NUDO' : 'ESPERA' };
+      },
       scores: function () {
         var out = [], now = c.ahora(), cap = Math.floor(RATE * (Math.min(Math.max(now, 0), dur) + 1.2)), q;
         for (q = 0; q < n; q++) out.push(Math.max(0, Math.min(SC_MAX, cap, Math.round(Q[q].sc))));
@@ -1024,7 +1083,7 @@ FIESTA.LIVE.add('f_hallacas', {
           ph: Q.map(function (Z) { return Z.ph; }), n: Q.map(function (Z) { return Z.n; }), sc: Q.map(function (Z) { return Z.sc; }), pts: Q.map(function (Z) { return Z.pts; }),
           hb: Q.map(function (Z) { return Z.hb; }), x: Q.map(function (Z) { return Z.x; }), y: Q.map(function (Z) { return Z.y; }), v: Q.map(function (Z) { return Z.v; }),
           knN: Q.map(function (Z) { return Z.knN; }), mi: Q.map(function (Z) { return Z.mi; }), pg: Q.map(function (Z) { return Z.pg; }), K: Q.map(function (Z) { return Z.K; }), lock: Q.map(function (Z) { return Z.lock; }),
-          spot: function (k) { return [SPX[k], SPY[k]]; }, dir: DIR.slice(), dirA: DIRA.slice(), ad: Q.map(function (Z) { return Z.ad; }), ev: EV, eo: Q.map(function (Z) { return Z.eo; }), fase: fase(c.ahora()), st: Q.map(function (Z) { return [Z.sMasaOk, Z.sBien, Z.sMal, Z.sTira, Z.sPg, Z.sNudoMal]; }), qa: Q.map(function (Z) { return Z.qa; }), qb: Q.map(function (Z) { return Z.qb; }) };
+          spot: function (k) { return [SPX[k], SPY[k]]; }, dir: DIR.slice(), dirA: DIRA.slice(), ad: Q.map(function (Z) { return Z.ad; }), ev: EV, eo: Q.map(function (Z) { return Z.eo; }), fase: fase(c.ahora()), turrones: Q.map(function (Z) { return Z.sTur; }), st: Q.map(function (Z) { return [Z.sMasaOk, Z.sBien, Z.sMal, Z.sTira, Z.sPg, Z.sNudoMal]; }), qa: Q.map(function (Z) { return Z.qa; }), qb: Q.map(function (Z) { return Z.qb; }) };
       },
       draw: function () {
         if (v3 === null && V3 && V3.listo && V3.listo()) v3 = montar3D() || false;

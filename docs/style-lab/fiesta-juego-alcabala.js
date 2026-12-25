@@ -46,7 +46,7 @@ if (typeof window === 'undefined' || !window.FIESTA || !FIESTA.LIVE || FIESTA.LI
 
 /* ───── la perilla (única) y las constantes del juego ───── */
 /* MEDIDO (banco, 4 CPU skill .6, 200 semillas, veredicto por compara): ver «MEDIDO_FIN» al final de este bloque de comentario. */
-var PERILLA = { RL: 56, RK: [1.12, 1.1, 1.06], FK: 1.55, CD: 4, CATCH: 0.5, LS: 240, STUN: 1.0, LEAD: 0.28, SPD: [72, 72, 77], GS: [47, 42, 54] };      // RL radio de la luz (px de la calle lógica); RK por nivel
+var PERILLA = { RL: 56, RK: [1.12, 1.1, 1.06], FK: 1.55, CD: 4, CATCH: 0.5, LS: 240, STUN: 1.0, LEAD: 0.28, SPD: [76, 76, 81], GS: [47, 42, 54] };      // RL radio de la luz (px de la calle lógica); RK por nivel
 var SW = 440, SH = 300, LINE_Y = 58, START_Y = 262, Y_MIN = 30, SPD_AG = 0.45, DECAY = 1.3;
 var WIND = 0.55, FT = 0.35, FIRST = 3, MAXF = 18, NEED = 2, PTS = 10, BODY_R = 12, COVER_PAD = 12, MARG_JUEZ = 6, CELEBRA = 0.9, GRACIA_CPU = 1.3;
 var BAR = LINE_Y + 16, GW = 66, YE = 1.2, DOGW = 0.55, DOGR = 22, INK = '#14101c';
@@ -294,10 +294,12 @@ FIESTA.LIVE.add('f_alcabala', {
         if (c.mio(p)) {
           var es = c.eje(p), ls = Math.sqrt(es.x * es.x + es.y * es.y);
           if (ls > 1) es = { x: es.x / ls, y: es.y / ls };
-          var lsp = PERILLA.LS * ESC.LSK[fase(now)];
+          // Afinar la mira con desplazamientos pequeños sin perder velocidad a fondo.
+          var lsp = PERILLA.LS * ESC.LSK[fase(now)] * (.58 + .42 * Math.min(1, ls));
           q.ax = cl(q.ax + es.x * lsp * dt, 16, SW - 16); q.ay = cl(q.ay + es.y * lsp * dt, LINE_Y - 18, SH - 10);
           if (now >= 0 && (now - q.lastS >= 0.2 && (Math.abs(q.ax - beam[beam.length - 1].x) + Math.abs(q.ay - beam[beam.length - 1].y) > 2 || now - q.lastS >= 1))) emiteLuz(q, now);
-          if (now >= 0 && c.tap(p, 'a') > 0) lanzaAlto(p, q.ax, q.ay);
+          if (c.tap(p, 'a') > 0 && now >= 0 && !apagado(now)) q.flashHasta = now + .10;
+          if (now <= q.flashHasta && lanzaAlto(p, q.ax, q.ay)) q.flashHasta = -1;
         }
         var bp = beamAt(now); q.x = bp.x; q.y = bp.y;
         return;
@@ -310,11 +312,12 @@ FIESTA.LIVE.add('f_alcabala', {
       var e = c.eje(p), len = Math.sqrt(e.x * e.x + e.y * e.y);
       if (len > 1) { e = { x: e.x / len, y: e.y / len }; }
       if (q.ps) { q.y = Math.min(q.y, LINE_Y - 6); q.ag = 0; return; }
-      if (now < q.stun) { q.ag = 0; return; }
+      if (now < q.stun) { q.ag = 0; q.wx = 0; q.wy = 0; return; }
       var ag = now >= 0 && c.held(p, 'a'), v = SPD * (ag ? SPD_AG : 1);
       q.ag = ag ? 1 : 0;
       if (now >= 0) {
-        var ox0 = q.x, oy0 = q.y, nx0 = cl(q.x + e.x * v * dt, 14, SW - 14), ny0 = cl(q.y + e.y * v * dt, Y_MIN, SH - 14), gt = gateDe(ox0);
+        var ox0 = q.x, oy0 = q.y, nx0, ny0, gt = gateDe(ox0);
+        arranca(q, e.x * v, e.y * v, dt); nx0 = cl(q.x + q.wx * dt, 14, SW - 14); ny0 = cl(q.y + q.wy * dt, Y_MIN, SH - 14);
         if (ny0 < BAR) {                                      // la hilera de conos: solo se cruza por un paso (y dentro del paso no te sales de él)
           var dg2 = Math.abs(nx0 - gates[gt]);
           if (oy0 >= BAR) { if (dg2 > GW / 2 - 8) ny0 = BAR; } else nx0 = cl(nx0, gates[gt] - GW / 2 + 8, gates[gt] + GW / 2 - 8);
@@ -323,6 +326,12 @@ FIESTA.LIVE.add('f_alcabala', {
       }
     }
 
+    /* inercia: el cuerpo tarda un instante en tomar velocidad y otro (más corto) en frenar o devolverse */
+    function arranca(q, tx, ty, dt) {
+      var vx = q.wx || 0, vy = q.wy || 0, k = 1 - Math.exp(-((!tx && !ty) || tx * vx + ty * vy < 0 ? 24 : 17) * dt);
+      q.wx = vx + (tx - vx) * k; q.wy = vy + (ty - vy) * k;
+      if (!tx && !ty && q.wx * q.wx + q.wy * q.wy < 9) { q.wx = 0; q.wy = 0; }
+    }
     function empuja(q, nx, ny, now) {                        // los carros y la gandola no se atraviesan: empujan (cada dueño a su cuerpo, con el reloj de partida)
       var cs = carrosEn(now), k, gg;
       for (k = 0; k < cs.length; k++) { var cc = cs[k]; if (cc.y < BAR + 10) continue; if (Math.abs(nx - cc.x) < CAR.HW + 9 && Math.abs(ny - cc.y) < CAR.HH + 6) nx = cl(cc.x + (nx >= cc.x ? 1 : -1) * (CAR.HW + 9), 14, SW - 14); }
@@ -537,7 +546,7 @@ FIESTA.LIVE.add('f_alcabala', {
         p = ord[k]; var q = P[p], ag = agV(p), st = stV(p, now), pas = !!passed[p] || !!q.remPs, hid = aSalvo(p, now);
         persona(p, ox + q.x, oy + q.y, ag, st && !pas, pas, hid ? 0.62 : 1);
         if (hid && p === yo) txt('ESCONDIDO', ox + q.x, oy + q.y - 34, 10, '#7dff9a', 0, true);
-        txt(p === yo ? 'TÚ' : String(asiento(p).name || '').slice(0, 7), ox + q.x, oy + q.y + 14, 11, p === yo ? '#ffd23f' : '#fffdf2', 0, true);
+        txt(p === yo ? 'TÚ' : String(asiento(p).corto || asiento(p).name || '').slice(0, 8), ox + q.x, oy + q.y + 14, 11, p === yo ? '#ffd23f' : '#fffdf2', 0, true);
         if (p === yo && !pas) {
           poly([[ox + q.x - 8, oy + q.y - 124 + (ag ? 22 : 0)], [ox + q.x + 8, oy + q.y - 124 + (ag ? 22 : 0)], [ox + q.x, oy + q.y - 112 + (ag ? 22 : 0)]], '#ffd23f', 3);
           if (q.ex > 0.02) { var bw = 38, fr = cl(q.ex / CATCH, 0, 1); rr(ox + q.x - bw / 2, oy + q.y - 132 + (ag ? 22 : 0), bw, 7, 3, 'rgba(20,16,28,.6)', 0); rr(ox + q.x - bw / 2, oy + q.y - 132 + (ag ? 22 : 0), bw * fr, 7, 3, fr > 0.6 ? '#ff4a3a' : '#ffd23f', 0); txt('¡TE VEN!', ox + q.x, oy + q.y - 142 + (ag ? 22 : 0), 11, '#ff6a5a', 0, true); }
@@ -624,6 +633,17 @@ FIESTA.LIVE.add('f_alcabala', {
       var T = THREE, g3 = new T.Group(), M = V3.malla, k, ruedas = [], stops = [];
       var ca = M(new T.BoxGeometry(1.9, .62, 4.1), col, { g: .03 }); ca.position.y = .62; g3.add(ca);
       var cb = M(new T.BoxGeometry(1.66, .56, 2.1), V3.oscurecer(col, .8), { g: .03 }); cb.position.set(0, 1.2, -.25); g3.add(cb);
+      V3.detalle(g3, 'Parrilla y portaequipaje', function (d) {
+        d.caja(0x243044,0,.62,2.06,1.05,.34,.06);
+        for(var i=-3;i<=3;i++) d.caja(0xc0d6df,i*.13,.62,2.1,.05,.27,.03);
+        d.caja(0xfaf0ca,0,.35,2.09,.49,.16,.06);
+        for(var s=-1;s<=1;s+=2) {
+          d.caja(0x293342,s*.68,1.56,-.25,.075,.15,1.88);
+          d.caja(0xe4e9e9,0,1.65,-.25+s*.69,1.5,.075,.075);
+          d.caja(0x243044,s*1.01,1.08,.72,.26,.17,.19);
+          d.caja(0xd3f1fe,s*1.015,1.09,.616,.19,.1,.02);
+        }
+      });
       var vi = M(new T.BoxGeometry(1.7, .38, 2.14), '#2a3450', { borde: false }); vi.position.set(0, 1.24, -.25); g3.add(vi);
       for (k = 0; k < 4; k++) { var ru = M(new T.CylinderGeometry(.34, .34, .26, 10), '#1a1a22', { g: .05 }); ru.rotation.z = Math.PI / 2; ru.position.set(k % 2 ? .92 : -.92, .34, k > 1 ? 1.3 : -1.3); g3.add(ru); ruedas.push(ru); }
       for (k = 0; k < 2; k++) {
@@ -635,7 +655,7 @@ FIESTA.LIVE.add('f_alcabala', {
     }
     function montar3D() {
       var T = THREE, pl = PAL3[lv], k, M = V3.malla, tn = V3.toon;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 48, 125], fov: 32 });
+      var esc = V3.escena({ juego: 'alcabala', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 48, 125], fov: 32 });
       if (!esc) return null;
       V3.pista('alcabala', { bpm: 118, acordes: [[57, 60, 64], [53, 57, 62], [52, 56, 59], [57, 60, 64]],   // pasaje llanero en La menor, en puntillas: i–iv–V–i
         mel: [69, 0, 72, 0, 71, 0, 69, 0, 64, 0, 69, 0, 74, 72, 0, 0, 68, 0, 71, 0, 74, 0, 71, 68, 69, 0, 0, 64, 69, 0, 0, 0] });
@@ -654,6 +674,20 @@ FIESTA.LIVE.add('f_alcabala', {
       var calle3 = new T.Mesh(new T.PlaneGeometry(44, 130), new T.MeshToonMaterial({ map: asf, gradientMap: tn('#fff').gradientMap })); alPiso(calle3, .01); calle3.position.z = -25; calle3.receiveShadow = true; S3.add(calle3);
       function raya(x, z, w, d, col) { var m = alPiso(new T.Mesh(new T.PlaneGeometry(w, d), tn(col)), .02); m.position.x = x; m.position.z = z; m.receiveShadow = true; S3.add(m); return m; }
       raya(x0, -25, .2, 130, '#fffdf2'); raya(x1, -25, .2, 130, '#fffdf2'); raya(-21.6, -25, .2, 130, '#fffdf2'); raya(21.6, -25, .2, 130, '#fffdf2');
+      V3.detalle(S3, 'Isletas reflectantes', function (d) {
+        for(var s=-1;s<=1;s+=2) {
+          var x=s<0?x0-.45:x1+.45;
+          for(var i=-6;i<=6;i++) {
+            d.caja(i%2?0xf9aa27:0x343340,x,.14,i*1.6,.64,.27,1.58);
+            if(i%3===0) {
+              d.tubo(0x253148,x,.59,i*1.6,.22,1.04);
+              d.tubo(0xffdf94,x,1,i*1.6,.24,.175);
+              d.tubo(0xe96628,x,.74,i*1.6,.234,.18);
+            }
+          }
+          for(i=-3;i<=4;i++) d.caja(0xf6d083,s*.61,.021,i*2.5,.1,.017,.24);
+        }
+      });
       for (k = 0; k < 12; k++) { raya(0, 14 - k * 6.5, .22, 2.6, '#ffd23f'); if (k > 1) { raya(-17.3, 14 - k * 6.5, .2, 2.4, '#d8d2a8'); raya(17.3, 14 - k * 6.5, .2, 2.4, '#d8d2a8'); } }
       var dam = V3.texturaCanvas(256, 24, function (x, w, h) { for (var i2 = 0; i2 < 22; i2++) for (var j2 = 0; j2 < 2; j2++) { x.fillStyle = (i2 + j2) % 2 ? '#fffdf2' : '#14101c'; x.fillRect(i2 * w / 22, j2 * h / 2, w / 22 + 1, h / 2); } }, [1, 1]);
       var ray = alPiso(new T.Mesh(new T.PlaneGeometry(x1 - x0, .8), new T.MeshToonMaterial({ map: dam, gradientMap: tn('#fff').gradientMap })), .025); ray.position.z = WZ(LINE_Y); ray.receiveShadow = true; S3.add(ray);
@@ -766,7 +800,7 @@ FIESTA.LIVE.add('f_alcabala', {
       /* los jugadores: el guardia (solo) frente a la caseta con su linterna; el trío con su bulto de hallacas en la espalda */
       var pjs = [];
       for (k = 0; k < n; k++) {
-        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: isSolo(k) ? 1.3 : 1.35 });
+        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: isSolo(k) ? 1.3 : 1.35, asiento: k });
         S3.add(pj.g);
         var colA = s2.color && s2.color !== '#fff' ? s2.color : '#ffd23f';
         var aro = alPiso(plano(new T.RingGeometry(.62, .8, 20), colA, .85), .04); aro.visible = !isSolo(k); S3.add(aro);
@@ -825,7 +859,7 @@ FIESTA.LIVE.add('f_alcabala', {
       var gota = new T.BoxGeometry(.025, .7, .025), mGota = new T.MeshBasicMaterial({ color: 0xa8b8ff, transparent: true, opacity: .55, depthWrite: false }), gotas = [];
       for (k = 0; k < 110; k++) { var gm = new T.Mesh(gota, mGota); gm.rotation.z = .15; gm.position.set(-26 + c.fx() * 52, c.fx() * 14, -26 + c.fx() * 40); lluvia.add(gm); gotas.push(gm); }
       var part = V3.particulas(esc, 500);
-      esc.encuadrar(28, 14.5, new T.Vector3(0, .6, -1.1), .64);                  // la zona entera: del inicio (abajo) a la caseta (arriba)
+      esc.encuadrar(30, 16.8, new T.Vector3(0, .6, -.5), .64);                  // la zona entera: del inicio (abajo) a la caseta (arriba)
       return { esc: esc, pjs: pjs, part: part, carros: carros, jeep: jeep, rev: rev, gnd: gnd, gRu: gRu, gSom: gSom, gLen: gLen, nieblas: nieblas, lluvia: lluvia, gotas: gotas,
         luces: luces, mats: mats, hemi0: pl.hemi[2], niebla0: [48, 125], faseV: 0, perroV: false, apagV: false, bandera: bandera, hojas: hojas, matas: matas, cocuyos: cocuyos, perro: perro, flechas: flechas, vend: vend,
         sirR: sirR, sirA: sirA, sirL: sirL, brazo: brazo, brazoA: -1.25, linterna: linterna, spot: spot, haz: haz, disco: disco, bordeL: bordeL,
@@ -1006,7 +1040,7 @@ FIESTA.LIVE.add('f_alcabala', {
       E.render(dt);
       for (k = 0; k < n; k++) {                                // nombres debajo de cada uno
         var s3 = v3.pjs[k], pt = E.proyectar(s3.x, 0, s3.z + 1.1);
-        txt(k === c.yo ? 'TÚ' : String(asiento(k).name || '').slice(0, 7), pt.x, pt.y, 12, k === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+        v3.esc.etiqueta(pt, String(asiento(k).corto || asiento(k).name || '').slice(0, 8), k === c.yo);
       }
       for (k = 0; k < 2; k++) { var pg = E.proyectar(WX(gates[k]), 0, WZ(BAR + 30)); txt('PASE', pg.x, pg.y, 11, '#7dff9a', 0, true); }
       var pp = E.proyectar(WX(SW - 60), 0, WZ(LINE_Y - 16)); txt('¡PROSIGA!', pp.x, pp.y, 13, '#7dff9a', 0, true);
@@ -1115,6 +1149,13 @@ FIESTA.LIVE.add('f_alcabala', {
       },
       alCpu: function (p) { plan[p] = { tgt: null, re: -9, err: 0, errT: -9, imp: 0, esp: 0, fl: -9 }; P[p].grace = c.ahora() + GRACIA_CPU; if (isSolo(p)) aimDesdeLuz(P[p]); },
       alHum: function (p, o) { if (isSolo(p)) aimDesdeLuz(P[p]); else if (o && num(o.x) && num(o.y)) { P[p].x = o.x; P[p].y = o.y; } plan[p].tgt = null; },
+      estadoA: function (p) {
+        var t = c.ahora();
+        var q = P[p];
+        if (!isSolo(p)) return { texto: q.ps ? '¡PASASTE!' : q.ag ? 'AGACHADO' : 'AGACHARSE' };
+        if (apagado(t)) return { texto: 'SIN LUZ' };
+        return { seg: Math.max(FIRST, q.nextF) - t, total: CD + WIND };
+      },
       scores: function () {                                  // aditivo y comparable (M3 DM3-3): el ganador lo decide compara('1v3', …), no este archivo
         var out = [], p, v = nt - nPas;
         for (p = 0; p < n; p++) out.push(isSolo(p) ? PTS * v : PTS * W - PTS / 2);

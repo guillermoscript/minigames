@@ -178,10 +178,11 @@ FIESTA.LIVE.add('f_mecate', {
       if (q.st) { q.y = 0; return; }
       if (gt < 0) { q.y = 0; return; }
       if (taps > 0) {
-        if (gt >= q.tj + FLY + REC) { q.tj = gt; q.jumps.push(gt); if (q.jumps.length > 4) q.jumps.shift(); if (p === c.yo) SND(520, 0.1, 'square', 0.05); }
+        if (gt >= q.tj + FLY + REC) { q.buf = -9; q.tj = gt; q.jumps.push(gt); if (q.jumps.length > 4) q.jumps.shift(); if (p === c.yo) SND(520, 0.1, 'square', 0.05); }
         else if (gt >= q.tj + FLY + REC - BUF) q.buf = gt;   // cae dentro de la ventana de guardado
       }
-      if (q.buf > -1 && gt >= q.tj + FLY + REC && gt - q.buf <= BUF) { q.tj = gt; q.jumps.push(gt); if (q.jumps.length > 4) q.jumps.shift(); q.buf = -9; }
+      // Si el cuadro cae tarde, el salto reservado sale al aterrizar y conserva su altura correcta.
+      if (q.buf > -1 && gt >= q.tj + FLY + REC) { q.tj += FLY + REC; q.jumps.push(q.tj); if (q.jumps.length > 4) q.jumps.shift(); q.buf = -9; }
       q.y = altura((gt - q.tj) / FLY);
       /* juzgo lo que ya pasó (cruces y peligros): tiene que estar volando con h>=22 en T */
       while (q.nextI < O.length && O[q.nextI].t <= gt) {
@@ -380,7 +381,7 @@ FIESTA.LIVE.add('f_mecate', {
 
     function montar3D() {
       var T = THREE, pl = PAL3[lv], k;
-      var esc = V3.escena({ fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 36, 100], fov: 32 });
+      var esc = V3.escena({ juego: 'mecate', fondo: V3.cielo(pl.cielo[0], pl.cielo[1]), niebla: [pl.niebla, 36, 100], fov: 32 });
       if (!esc) return null;
       /* gaita de barrio en La menor: i–iv–V–i, con la sensible al final de la frase */
       V3.pista('mecate', { bpm: 128, acordes: [[57, 60, 64], [50, 53, 57], [52, 56, 59], [57, 60, 64]],
@@ -410,12 +411,12 @@ FIESTA.LIVE.add('f_mecate', {
         x.strokeStyle = 'rgba(255,236,160,.85)'; x.lineWidth = 2.5; x.fillStyle = 'rgba(255,236,160,.85)'; x.font = 'bold 13px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
         var filas = [[0], [0], [-.4, .4], [0], [-.4, .4], [0]], num = 1;
         for (q = 0; q < filas.length; q++) for (r2 = 0; r2 < filas[q].length; r2++) {
-          var cx2 = 9.6 + filas[q][r2], cz2 = 4.5 - q * .8;
+          var cx2 = 5.65 + filas[q][r2], cz2 = 4.5 - q * .8;
           x.strokeRect(px(cx2 - .4), pz(cz2 - .4), .8 / 24 * w, .8 / 8 * h); x.fillText(String(num++), px(cx2), pz(cz2));
         }
-        x.beginPath(); x.arc(px(9.6), pz(-.3), .5 / 24 * w, Math.PI, 0); x.stroke();
-        x.strokeStyle = 'rgba(255,143,192,.8)'; x.beginPath(); x.arc(px(-9.5), pz(3), 14, 0, Math.PI * 2); x.stroke();
-        for (q = 0; q < 8; q++) { x.beginPath(); x.moveTo(px(-9.5) + Math.cos(q * .785) * 18, pz(3) + Math.sin(q * .785) * 18); x.lineTo(px(-9.5) + Math.cos(q * .785) * 26, pz(3) + Math.sin(q * .785) * 26); x.stroke(); }
+        x.beginPath(); x.arc(px(5.65), pz(-.3), .5 / 24 * w, Math.PI, 0); x.stroke();
+        x.strokeStyle = 'rgba(255,143,192,.8)'; x.beginPath(); x.arc(px(-5.65), pz(3), 14, 0, Math.PI * 2); x.stroke();
+        for (q = 0; q < 8; q++) { x.beginPath(); x.moveTo(px(-5.65) + Math.cos(q * .785) * 18, pz(3) + Math.sin(q * .785) * 18); x.lineTo(px(-5.65) + Math.cos(q * .785) * 26, pz(3) + Math.sin(q * .785) * 26); x.stroke(); }
       });
       var tz = new T.Mesh(new T.PlaneGeometry(24, 8), new T.MeshBasicMaterial({ map: tiza, transparent: true, depthWrite: false }));
       tz.rotation.x = -Math.PI / 2; tz.position.set(0, .014, 1); S3.add(tz);
@@ -473,6 +474,18 @@ FIESTA.LIVE.add('f_mecate', {
       }
       var PX = XR + 5.5;
       poste(-PX); poste(PX);
+      V3.detalle(S3, 'Radio de la cuadra', function (d) {
+        d.caja(0x293152,0,.53,0,2.1,1.06,.57);
+        d.caja(0x9ca6b7,0,1.34,0,1.26,.09,.13);
+        [-1,1].forEach(function (s) {
+          d.caja(0x191c30,s*.6,1.18,0,.1,.31,.13);
+          d.aro(0x55dbd8,s*.65,.51,.31,.68);
+          d.tubo(0x11172b,s*.65,.51,.3,.61,.1,0,0,Math.PI/2);
+          d.oval(0x939dab,s*.65,.51,.37,.31,.31,.1);
+        });
+        d.caja(0xffae35,0,.72,.3,.48,.21,.03);
+        for(var i=0;i<5;i++) d.caja(i ? 0xffffff : 0xff4933,i*.115-.23,.39,.31,.09,.15,.05);
+      }).position.set(-2.2,YB,ZB-.32);
       var pts = [], q2;
       for (q2 = 0; q2 <= 20; q2++) { var u2 = q2 / 20; pts.push(new T.Vector3(-PX + 2 * PX * u2, 6.9 - Math.sin(u2 * Math.PI) * 1.1, ZB - .9)); }
       S3.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 30, .025, 4), tn('#14101c')));
@@ -520,7 +533,13 @@ FIESTA.LIVE.add('f_mecate', {
           var sm = new T.Mesh(geoSom, new T.MeshBasicMaterial({ color: 0x14101c, transparent: true, opacity: .3, depthWrite: false })); S3.add(sm); soms.push(sm);
         }
         cuerdas.push({ segs: segs, soms: soms, lista: listas[r2], mat: matC, vis: true });
-        for (k = 0; k < 2; k++) { var mg = M(new T.CylinderGeometry(.07, .07, .4, 6), r2 ? '#b07a4a' : '#8a5a30', { g: .08 }); mg.rotation.z = Math.PI / 2; S3.add(mg); mangos.push(mg); }
+        for (k = 0; k < 2; k++) { var mg = M(new T.CylinderGeometry(.07, .07, .4, 6), r2 ? '#b07a4a' : '#8a5a30', { g: .08 }); mg.rotation.z = Math.PI / 2; S3.add(mg); mangos.push(mg);
+          V3.detalle(mg, 'Mango torneado', function (d) {
+            for(var j=-2;j<=2;j++) d.tubo(j%2?0xcb392e:0xffae25,0,j*.077,0,.17,.061);
+            d.tubo(0x2a3448,0,.22,0,.19,.067);
+            d.oval(0xffebae,0,-.213,0,.204,.12,.204);
+          });
+        }
       }
       var ptsC = [];
       for (k = 0; k <= NSEG; k++) ptsC.push(new T.Vector3());
@@ -572,7 +591,7 @@ FIESTA.LIVE.add('f_mecate', {
       /* los jugadores en fila entre los dos chamos */
       var pjs = [];
       for (k = 0; k < n; k++) {
-        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35 });
+        var s2 = asiento(k), pj = V3.PJ.crear(s2.ch || 'tu', { prop: false, escala: 1.35, asiento: k });
         pj.g.position.set(xJug(k), 0, 0); S3.add(pj.g);
         var aro = new T.Mesh(new T.RingGeometry(.6, .78, 20), new T.MeshBasicMaterial({ color: s2.color && s2.color !== '#fff' ? s2.color : CONF[k % CONF.length], transparent: true, opacity: .85, depthWrite: false }));
         aro.rotation.x = -Math.PI / 2; aro.position.set(xJug(k), .03, 0); S3.add(aro);
@@ -708,8 +727,8 @@ FIESTA.LIVE.add('f_mecate', {
             pj.anim('celebrar').cara('feliz');
           } else if (ym > .05) pj.anim('aire').cara('feliz');
           else pj.anim('quieto').cara(cerca ? 'concentrado' : 'normal');
-          pj.rumbo(0).update(dt);
           pj.g.position.set(s3.x, ym, s3.z);
+          pj.rumbo(0).update(dt);
           s3.aro.visible = true; s3.aro.position.set(s3.x, .03, s3.z); s3.aro.scale.setScalar(1 - Math.min(.4, ym * .25));
         } else {
           var edad = t - s3.outT;
@@ -770,8 +789,10 @@ FIESTA.LIVE.add('f_mecate', {
     }
     function marcador(f) {                               // EN PIE x/n y mis saltos, debajo de la barra del motor
       var cx = (f.x0 + f.x1) / 2, now = c.ahora(), my = 86;
-      txt('EN PIE ' + vivos() + '/' + n, cx - 90, my, 16, '#fffdf2', 0, true);
-      if (c.yo >= 0 && c.yo < n) txt('SALTOS ' + saltos(c.yo), cx + 90, my, 16, P[c.yo].st ? '#ff8a8a' : '#ffd23f', 0, true);
+      rr(cx - 149, my - 16, 298, 32, 12, '#202946', 2);
+      rr(cx - 2, my - 9, 4, 18, 2, '#53608b', 0);
+      txt('EN PIE ' + vivos() + '/' + n, cx - 75, my, 16, '#fffdf2', 0, true);
+      if (c.yo >= 0 && c.yo < n) txt('SALTOS ' + saltos(c.yo), cx + 75, my, 16, P[c.yo].st ? '#ff8a8a' : '#ffd23f', 0, true);
       if (now > -1 && now < 3.2 && !c.practica) {
         txt('¡BRINCA CUANDO EL MECATE PEGUE EN EL PISO!', cx, 124, 18, '#fffdf2', 0, true);
         txt('A = SALTAR · mira la sombra del mecate', cx, 148, 14, '#ffd23f', 0, true);
@@ -793,7 +814,7 @@ FIESTA.LIVE.add('f_mecate', {
       v3.esc.render(dt);
       for (k = 0; k < n; k++) {
         var gp = v3.pjs[k].pj.g.position, pt = v3.esc.proyectar(gp.x, gp.y, gp.z + 1.0);
-        txt(k === c.yo ? 'TÚ' : String(asiento(k).name || '').slice(0, 7), pt.x, pt.y, 12, k === c.yo ? '#ffd23f' : '#fffdf2', 0, true);
+        v3.esc.etiqueta(pt, String(asiento(k).corto || asiento(k).name || '').slice(0, 8), k === c.yo);
       }
       for (k = 0; k < n; k++) {                          // el globo del que pisó el mecate
         var s4 = v3.pjs[k], edad = absT - s4.outT;
@@ -848,6 +869,13 @@ FIESTA.LIVE.add('f_mecate', {
           }
         }
         if (pl.at !== null && pl.at !== Infinity && gt >= pl.at) { api.press('a'); pl.at = Infinity; }
+      },
+      estadoA: function (p) {
+        var t = c.ahora();
+        var q = P[p], sig = OBS[p][q.nextI];
+        if (q.st) return { texto: 'FUERA' };
+        if (t < q.tj + FLY + REC) return { texto: q.buf > -1 ? 'EN COLA' : 'SALTAR', seg: q.tj + FLY + REC - t, total: FLY + REC };
+        return { texto: sig && sig.t >= t && cubre(t, sig.t) ? '¡AHORA!' : 'SALTAR' };
       },
       scores: function () {
         var out = [], p;

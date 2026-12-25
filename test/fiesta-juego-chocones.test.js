@@ -255,3 +255,14 @@ test('pantalla que no es el juez: predice su carrito con el stick (gira y avanza
   const v = V(st); assert.ok(v.mp, 'hay carrito predicho'); assert.ok(v.mp.h > 110 && v.mp.h <= 200, 'giró hacia abajo: ' + v.mp.h); assert.ok(v.mp.y > v.y[0] + 0.5, 'y avanzó antes que el juez: ' + v.mp.y);
   assert.equal(st.sent.length, 0);
 });
+
+test('giro más cerrado al salir de una esquina que a velocidad de carrera', () => {
+  function giro(vx) {
+    const st = mk({ seed: 1 });
+    edita(st, a => pon(a, 0, { x: 100, y: 100, h: 0, vx }));
+    st.in[0].y = 1;
+    tick(st);
+    return st.g.pack()[I(0) + 4];
+  }
+  assert.ok(giro(0) > giro(6));
+});
